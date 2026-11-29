@@ -7,6 +7,7 @@ import Home from './App/100--Home/Home'
 import InterviewForm from './App/200--Interview/InterviewForm'
 import CandidatePhotos from './App/300--CandidatePhotos/CandidatePhotos'
 import LocalArchives from './App/400--LocalArchives/LocalArchives'
+import CandidateNotes from './App/500--CandidateNotes/CandidateNotes'
 
 const router = createBrowserRouter(
   [
@@ -29,6 +30,10 @@ const router = createBrowserRouter(
         {
           path: "local-archives",
           element: <LocalArchives />
+        },
+        {
+          path: "candidate-notes",
+          element: <CandidateNotes />
         }
       ]
     }

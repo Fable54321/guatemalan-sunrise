@@ -8,6 +8,7 @@ export type CandidatePhotoUpload = {
 export type CandidateOption = {
   candidateNumber: string
   candidateName: string
+  firstPhotoUrl?: string
 }
 
 const apiBaseUrl = (import.meta.env.VITE_API_URL || "http://localhost:3000").replace(/\/$/, "")
@@ -19,11 +20,18 @@ export async function getCandidateOptions() {
   if (!response.ok) throw new Error(`Candidate lookup failed (${response.status})`)
 
   const payload = await response.json() as {
-    candidates: Array<{ candidate_number: string; first_name: string | null; last_name: string | null }>
+    candidates: Array<{
+      candidate_number: string
+      first_name: string | null
+      last_name: string | null
+      first_photo_url?: string | null
+      photo_url?: string | null
+    }>
   }
   return payload.candidates.map((candidate) => ({
     candidateNumber: candidate.candidate_number,
     candidateName: [candidate.first_name, candidate.last_name].filter(Boolean).join(" "),
+    firstPhotoUrl: candidate.first_photo_url || candidate.photo_url || undefined,
   })).filter((candidate) => candidate.candidateName)
 }
 
