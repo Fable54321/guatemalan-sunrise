@@ -11,6 +11,7 @@ export type CandidatePhotoUpload = {
 }
 
 export type CandidateOption = {
+  candidateId?: number
   candidateNumber: string
   candidateName: string
   firstPhotoUrl?: string
@@ -24,6 +25,7 @@ export async function getCandidateOptions() {
 
   const payload = await response.json() as {
     candidates: Array<{
+      candidate_id?: number
       candidate_number: string
       first_name: string | null
       last_name: string | null
@@ -34,6 +36,7 @@ export async function getCandidateOptions() {
     }>
   }
   return payload.candidates.map((candidate) => ({
+    candidateId: candidate.candidate_id,
     candidateNumber: candidate.candidate_number,
     candidateName: [candidate.first_name, candidate.last_name].filter(Boolean).join(" "),
     firstPhotoUrl: candidate.first_photo_url || candidate.photo_url || undefined,

@@ -766,6 +766,8 @@ export default function InterviewForm() {
                     <CandidatePicker
                       online={isOnline}
                       selectedName={candidateId !== undefined ? `${firstName} ${lastName}`.trim() : undefined}
+                      selectedCandidateId={candidateId}
+                      showFacePhotos
                       onSelect={selectCandidate}
                       onClear={clearCandidateSelection}
                     />

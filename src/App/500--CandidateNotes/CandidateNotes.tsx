@@ -6,6 +6,7 @@ import {
   type CandidateOption,
 } from "../../api/candidatePhotos"
 import { getPendingCandidatePhotos } from "../../offline/candidatePhotoDb"
+import CandidateFacePhoto from "../CandidateFacePhoto"
 
 const CANDIDATE_CACHE_KEY = "candidate-photo-options"
 const CANDIDATE_NOTES_KEY = "candidate-notes"
@@ -39,6 +40,7 @@ export default function CandidateNotesPage() {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>({})
   const [search, setSearch] = useState("")
   const [loading, setLoading] = useState(() => navigator.onLine)
+  const [online, setOnline] = useState(() => navigator.onLine)
   const saveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
 
   const syncNote = useCallback(async (candidateNumber: string, note: string) => {
@@ -87,10 +89,11 @@ export default function CandidateNotesPage() {
     void getPendingCandidatePhotos().then((uploads) => {
       if (!active) return
       const urls: LocalPhotoUrls = {}
-      for (const upload of uploads) {
-        if (!urls[upload.candidateNumber] && upload.photos[0]) {
+      for (const upload of uploads.reverse()) {
+        const key = upload.candidateId !== undefined ? `id:${upload.candidateId}` : `number:${upload.candidateNumber}`
+        if (!urls[key] && upload.photos[0]) {
           const url = URL.createObjectURL(upload.photos[0])
-          urls[upload.candidateNumber] = url
+          urls[key] = url
           objectUrls.push(url)
         }
       }
@@ -115,12 +118,18 @@ export default function CandidateNotesPage() {
       })
     }
 
-    const handleOnline = () => syncPendingNotes()
+    const handleOnline = () => {
+      setOnline(true)
+      syncPendingNotes()
+    }
+    const handleOffline = () => setOnline(false)
     window.addEventListener("online", handleOnline)
+    window.addEventListener("offline", handleOffline)
 
     return () => {
       active = false
       window.removeEventListener("online", handleOnline)
+      window.removeEventListener("offline", handleOffline)
       objectUrls.forEach((url) => URL.revokeObjectURL(url))
       timers.forEach((timer) => clearTimeout(timer))
     }
@@ -188,24 +197,23 @@ export default function CandidateNotesPage() {
         ) : (
           <section className="space-y-5" aria-label="Liste des candidats">
             {visibleCandidates.map((candidate) => {
-              const fallbackPhotoUrl = candidate.firstPhotoUrl || localPhotos[candidate.candidateNumber]
-              const photoUrls = candidate.photoUrls?.length
-                ? candidate.photoUrls
-                : fallbackPhotoUrl ? [fallbackPhotoUrl] : []
+              const localKey = candidate.candidateId !== undefined ? `id:${candidate.candidateId}` : `number:${candidate.candidateNumber}`
+              const facePhotoUrl = candidate.firstPhotoUrl || candidate.photoUrls?.[0] || localPhotos[localKey]
+              const extraPhotoUrls = candidate.photoUrls?.slice(1) ?? []
               const status = saveStatus[candidate.candidateNumber]
               return (
                 <article key={candidate.candidateNumber} className="grid gap-5 rounded-[1.5rem] border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.10)] sm:grid-cols-[13rem_1fr] sm:p-5">
                   <div>
-                    <div className="aspect-[4/3] overflow-hidden rounded-2xl bg-[#e8eee3]">
-                      {photoUrls[0] ? (
-                        <img src={photoUrls[0]} alt={`Première photo de ${candidate.candidateName}`} className="h-full w-full object-cover" />
-                      ) : (
-                        <div className="grid h-full place-items-center px-4 text-center text-sm font-black text-[#7c8977]">Photo non disponible</div>
-                      )}
-                    </div>
-                    {photoUrls.length > 1 && (
+                    <CandidateFacePhoto
+                      candidateId={candidate.candidateId}
+                      photoUrl={facePhotoUrl}
+                      online={online}
+                      label={`Photo de face de ${candidate.candidateName}`}
+                      className="aspect-[4/3] rounded-2xl"
+                    />
+                    {extraPhotoUrls.length > 0 && (
                       <div className="mt-2 grid grid-cols-2 gap-2">
-                        {photoUrls.slice(1).map((photoUrl, index) => (
+                        {extraPhotoUrls.map((photoUrl, index) => (
                           <img
                             key={photoUrl}
                             src={photoUrl}

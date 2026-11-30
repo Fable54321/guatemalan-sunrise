@@ -6,17 +6,19 @@ import type { RosterCandidate } from "../../api/candidateRoster"
 import CandidatePicker from "../CandidatePicker"
 import { getPendingCandidatePhotos, queueCandidatePhotos, subscribeToPendingCandidatePhotos, type PendingCandidatePhotos } from "../../offline/candidatePhotoDb"
 import { getCachedCandidateRoster } from "../../offline/interviewDb"
+import { rememberCandidateFacePhoto } from "../../offline/candidateFacePhotos"
 import { syncRecruitment } from "../../offline/syncRecruitment"
 import { archiveCandidatePhotos } from "../../native/nativeArchive"
 
-const MAX_PHOTOS = 4
+const PHOTO_LABELS = ["Photo de face", "Photo 2", "Photo 3", "Photo 4"]
 
 export default function CandidatePhotos() {
   const [selectedCandidate, setSelectedCandidate] = useState<RosterCandidate>()
   const [candidateNumber, setCandidateNumber] = useState("")
   const [candidateName, setCandidateName] = useState("")
-  const [photos, setPhotos] = useState<Blob[]>([])
-  const [cameraOpen, setCameraOpen] = useState(false)
+  const [photoSlots, setPhotoSlots] = useState<(Blob | null)[]>(() => PHOTO_LABELS.map(() => null))
+  const [cameraSlot, setCameraSlot] = useState<number | null>(null)
+  const [capturing, setCapturing] = useState(false)
   const [cameraError, setCameraError] = useState("")
   const [message, setMessage] = useState("")
   const [pendingUploads, setPendingUploads] = useState<PendingCandidatePhotos[]>([])
@@ -25,6 +27,8 @@ export default function CandidatePhotos() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const nextEmptySlot = photoSlots.indexOf(null)
+  const photoCount = photoSlots.filter(Boolean).length
 
   const refreshPendingUploads = () => {
     void getPendingCandidatePhotos().then(setPendingUploads).catch(() => undefined)
@@ -44,60 +48,73 @@ export default function CandidatePhotos() {
   }, [])
 
   useEffect(() => {
-    if (!cameraOpen) return
+    if (cameraSlot === null) return
     let cancelled = false
 
-    navigator.mediaDevices?.getUserMedia({
-      video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-      audio: false,
-    }).then((stream) => {
-      if (cancelled) return stream.getTracks().forEach((track) => track.stop())
-      streamRef.current = stream
-      if (videoRef.current) videoRef.current.srcObject = stream
-    }).catch(() => {
-      setCameraError("La caméra intégrée n’est pas disponible. Utilisez le bouton de caméra de l’appareil.")
-    })
+    async function startPreview() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          audio: false,
+        })
+        if (cancelled) {
+          stream.getTracks().forEach((track) => track.stop())
+          return
+        }
+        streamRef.current = stream
+        if (videoRef.current) videoRef.current.srcObject = stream
+      } catch {
+        if (!cancelled) setCameraError("La caméra intégrée n’est pas disponible. Utilisez le bouton de caméra de l’appareil.")
+      }
+    }
+    void startPreview()
 
     return () => {
       cancelled = true
       streamRef.current?.getTracks().forEach((track) => track.stop())
       streamRef.current = null
     }
-  }, [cameraOpen])
+  }, [cameraSlot])
 
   const closeCamera = () => {
     streamRef.current?.getTracks().forEach((track) => track.stop())
-    setCameraOpen(false)
+    setCameraSlot(null)
     setCameraError("")
+  }
+
+  const setPhoto = (slot: number, photo: Blob | null) => {
+    setPhotoSlots((current) => current.map((value, index) => index === slot ? photo : value))
   }
 
   const takePhoto = () => {
     const video = videoRef.current
-    if (!video?.videoWidth || photos.length >= MAX_PHOTOS) return
+    if (!video?.videoWidth || cameraSlot === null) return
     const canvas = document.createElement("canvas")
     canvas.width = video.videoWidth
     canvas.height = video.videoHeight
     canvas.getContext("2d")?.drawImage(video, 0, 0)
     canvas.toBlob((blob) => {
       if (!blob) return
-      setPhotos((current) => [...current, blob].slice(0, MAX_PHOTOS))
+      setPhoto(cameraSlot, blob)
       closeCamera()
     }, "image/jpeg", 0.88)
   }
 
   const addFiles = (files: FileList | null) => {
-    if (!files) return
-    const images = Array.from(files).filter((file) => file.type.startsWith("image/"))
-    setPhotos((current) => [...current, ...images].slice(0, MAX_PHOTOS))
+    const photo = files?.[0]
+    const slot = cameraSlot ?? nextEmptySlot
+    if (photo?.type.startsWith("image/") && slot >= 0) setPhoto(slot, photo)
     if (fileInputRef.current) fileInputRef.current.value = ""
   }
 
-  const openCamera = async () => {
+  const openCamera = async (slot: number) => {
+    if (slot < 0 || capturing || saving) return
     if (!Capacitor.isNativePlatform()) {
-      setCameraOpen(true)
+      setCameraSlot(slot)
       return
     }
 
+    setCapturing(true)
     try {
       const image = await Camera.getPhoto({
         source: CameraSource.Camera,
@@ -111,10 +128,12 @@ export default function CandidatePhotos() {
       if (!image.webPath) return
       const response = await fetch(image.webPath)
       const blob = await response.blob()
-      setPhotos((current) => [...current, blob].slice(0, MAX_PHOTOS))
+      setPhoto(slot, blob)
     } catch (error) {
       const message = error instanceof Error ? error.message.toLocaleLowerCase() : ""
       if (!message.includes("cancel")) setMessage("La caméra n’a pas pu être ouverte.")
+    } finally {
+      setCapturing(false)
     }
   }
 
@@ -127,8 +146,9 @@ export default function CandidatePhotos() {
       setMessage("Entrez le numéro et le nom du candidat.")
       return
     }
-    if (photos.length === 0) {
-      setMessage("Prenez au moins une photo du candidat.")
+    const facePhoto = photoSlots[0]
+    if (!facePhoto) {
+      setMessage("Prenez la photo de face dans le premier emplacement.")
       return
     }
 
@@ -139,7 +159,8 @@ export default function CandidatePhotos() {
       assignNumber: true,
       candidateNumber: number,
       candidateName: name,
-      photos,
+      // The API and local archive use the first image as the candidate's main photo.
+      photos: photoSlots.filter((photo): photo is Blob => photo !== null),
     }
     setSaving(true)
     try {
@@ -159,6 +180,7 @@ export default function CandidatePhotos() {
 
       await archiveCandidatePhotos(upload)
       await queueCandidatePhotos({ ...upload, createdAt: new Date().toISOString() })
+      if (candidateId !== undefined) await rememberCandidateFacePhoto(candidateId, facePhoto).catch(() => undefined)
     } catch {
       setMessage("Impossible de sauvegarder les photos sur cet appareil.")
       return
@@ -169,7 +191,7 @@ export default function CandidatePhotos() {
     setSelectedCandidate(undefined)
     setCandidateNumber("")
     setCandidateName("")
-    setPhotos([])
+    setPhotoSlots(PHOTO_LABELS.map(() => null))
     setMessage("Numéro et photos enregistrés sur cet appareil. Ils seront synchronisés ensemble.")
     if (navigator.onLine) void syncRecruitment().catch(() => undefined)
     window.scrollTo({ top: 0, behavior: "smooth" })
@@ -244,24 +266,37 @@ export default function CandidatePhotos() {
           <div className="mt-8">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-xl font-black">Photos</h2>
-              <span className="font-bold text-[#64715f]">{photos.length} / {MAX_PHOTOS}</span>
+              <span className="font-bold text-[#64715f]">{photoCount} / {PHOTO_LABELS.length}</span>
             </div>
 
             <div className="grid min-h-44 grid-cols-2 gap-3">
-              {Array.from({ length: MAX_PHOTOS }, (_, index) => {
-                const photo = photos[index]
-                return photo ? (
-                  <PhotoPreview key={`${photo.size}-${index}`} photo={photo} onRemove={() => setPhotos((current) => current.filter((_, photoIndex) => photoIndex !== index))} />
-                ) : (
-                  <div key={index} className="grid place-items-center rounded-2xl border-2 border-dashed border-[#d9e3d2] bg-[#f8faf6] text-4xl text-[#b1bca9]">+</div>
+              {PHOTO_LABELS.map((label, index) => {
+                const photo = photoSlots[index]
+                return (
+                  <div key={label} className="space-y-2">
+                    <p className={`text-sm font-black ${index === 0 ? "text-[#486718]" : "text-[#64715f]"}`}>{label}</p>
+                    {photo ? (
+                      <PhotoPreview photo={photo} label={label} onRemove={() => setPhoto(index, null)} />
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={`Prendre la ${label.toLowerCase()}`}
+                        disabled={capturing || saving}
+                        onClick={() => void openCamera(index)}
+                        className={`grid min-h-44 w-full place-items-center rounded-2xl border-2 border-dashed text-4xl font-semibold transition hover:bg-[#edf3e7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#668f20] disabled:opacity-50 ${index === 0 ? "border-[#9ab773] bg-[#edf3e7] text-[#486718]" : "border-[#d9e3d2] bg-[#f8faf6] text-[#64715f]"}`}
+                      >
+                        <span aria-hidden="true">+</span>
+                      </button>
+                    )}
+                  </div>
                 )
               })}
             </div>
 
             <button
               type="button"
-              disabled={photos.length >= MAX_PHOTOS}
-              onClick={() => void openCamera()}
+              disabled={nextEmptySlot < 0 || capturing || saving}
+              onClick={() => void openCamera(nextEmptySlot)}
               className="mt-5 w-full rounded-2xl bg-[#5d861b] px-6 py-5 text-xl font-black text-white shadow-[0_14px_35px_rgba(67,101,20,0.28)] disabled:cursor-not-allowed disabled:opacity-45"
             >
               📷 Prendre une photo
@@ -274,10 +309,10 @@ export default function CandidatePhotos() {
         </button>
       </div>
 
-      {cameraOpen && (
+      {cameraSlot !== null && (
         <div className="fixed inset-0 z-50 flex flex-col bg-black text-white" role="dialog" aria-modal="true" aria-label="Caméra">
           <div className="flex items-center justify-between px-5 py-4">
-            <span className="font-bold">Photo {photos.length + 1} sur {MAX_PHOTOS}</span>
+            <span className="font-bold">{PHOTO_LABELS[cameraSlot]}</span>
             <button type="button" onClick={closeCamera} className="rounded-full bg-white/15 px-4 py-2 font-bold">Fermer</button>
           </div>
           <div className="relative min-h-0 flex-1 overflow-hidden bg-[#101010]">
@@ -299,7 +334,7 @@ export default function CandidatePhotos() {
   )
 }
 
-function PhotoPreview({ photo, onRemove }: { photo: Blob; onRemove: () => void }) {
+function PhotoPreview({ photo, label, onRemove }: { photo: Blob; label: string; onRemove: () => void }) {
   const url = useMemo(() => URL.createObjectURL(photo), [photo])
   useEffect(() => {
     return () => URL.revokeObjectURL(url)
@@ -307,8 +342,8 @@ function PhotoPreview({ photo, onRemove }: { photo: Blob; onRemove: () => void }
 
   return (
     <div className="relative overflow-hidden rounded-2xl bg-black">
-      <img src={url} alt="Aperçu du candidat" className="h-full min-h-44 w-full object-cover" />
-      <button type="button" onClick={onRemove} aria-label="Supprimer la photo" className="absolute right-2 top-2 grid h-10 w-10 place-items-center rounded-full bg-black/70 text-xl font-bold text-white">×</button>
+      <img src={url} alt={label} className="h-44 w-full object-cover" />
+      <button type="button" onClick={onRemove} aria-label={`Supprimer la ${label.toLowerCase()}`} className="absolute right-2 top-2 grid h-10 w-10 place-items-center rounded-full bg-black/70 text-xl font-bold text-white">×</button>
     </div>
   )
 }

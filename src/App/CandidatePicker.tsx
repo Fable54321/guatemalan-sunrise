@@ -3,6 +3,7 @@ import type { RosterCandidate } from "../api/candidateRoster"
 import { SignInRequired, signInForSync } from "../api/recruitmentSession"
 import { refreshCandidateRoster } from "../offline/candidateRosterCache"
 import { getCachedCandidateRoster } from "../offline/interviewDb"
+import CandidateFacePhoto from "./CandidateFacePhoto"
 
 const normalize = (text: string) =>
   text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase()
@@ -10,11 +11,15 @@ const normalize = (text: string) =>
 export default function CandidatePicker({
   online,
   selectedName,
+  selectedCandidateId,
+  showFacePhotos = false,
   onSelect,
   onClear,
 }: {
   online: boolean
   selectedName?: string
+  selectedCandidateId?: number
+  showFacePhotos?: boolean
   onSelect: (candidate: RosterCandidate) => void
   onClear: () => void
 }) {
@@ -116,9 +121,19 @@ export default function CandidatePicker({
   if (selectedName) {
     return (
       <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#bfd49f] bg-[#eaf4db] px-4 py-3.5 sm:px-5">
-        <div className="min-w-0">
-          <p className="text-xs font-bold text-[#486718]">Candidat sélectionné</p>
-          <p className="mt-1 text-xl font-black leading-tight break-words text-[#24351e] sm:text-2xl">{selectedName}</p>
+        <div className="flex min-w-0 items-center gap-3">
+          {showFacePhotos && (
+            <CandidateFacePhoto
+              candidateId={selectedCandidateId}
+              photoUrl={candidates.find((candidate) => candidate.id === selectedCandidateId)?.first_photo_url}
+              online={online}
+              className="h-14 w-14 shrink-0 rounded-xl"
+            />
+          )}
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-[#486718]">Candidat sélectionné</p>
+            <p className="mt-1 text-xl font-black leading-tight break-words text-[#24351e] sm:text-2xl">{selectedName}</p>
+          </div>
         </div>
         <button
           ref={clearButtonRef}
@@ -232,7 +247,17 @@ export default function CandidatePicker({
                   }}
                   className={`flex cursor-pointer items-center justify-between gap-3 px-4 py-3 hover:bg-[#edf3e7] ${index === highlightedIndex ? "bg-[#edf3e7]" : ""}`}
                 >
-                  <span>{candidate.name} {candidate.surname}</span>
+                  <div className="flex min-w-0 items-center gap-3">
+                    {showFacePhotos && (
+                      <CandidateFacePhoto
+                        candidateId={candidate.id}
+                        photoUrl={candidate.first_photo_url}
+                        online={online}
+                        className="h-10 w-10 shrink-0 rounded-lg"
+                      />
+                    )}
+                    <span>{candidate.name} {candidate.surname}</span>
+                  </div>
                   {candidate.candidate_number && <span className="text-sm font-bold text-[#64715f]">Nº {candidate.candidate_number}</span>}
                 </li>
               ))}

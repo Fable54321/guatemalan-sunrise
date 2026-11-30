@@ -139,6 +139,12 @@ export const cacheCandidateRoster = (candidates: RosterCandidate[]) => cacheValu
 
 export const getCachedCandidateRoster = () => getCachedValue<RosterCandidate[]>(ROSTER_CACHE_KEY)
 
+export const cacheCandidateFacePhoto = (candidateId: number, photo: Blob) =>
+  cacheValue(`candidateFacePhoto:${candidateId}`, photo)
+
+export const getCachedCandidateFacePhoto = (candidateId: number) =>
+  getCachedValue<Blob>(`candidateFacePhoto:${candidateId}`)
+
 export async function saveInterviewDraft(
   draft: Omit<InterviewDraft, "id" | "updatedAt">,
 ) {

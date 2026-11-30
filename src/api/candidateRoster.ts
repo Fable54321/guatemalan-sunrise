@@ -5,6 +5,7 @@ export type RosterCandidate = {
   name: string
   surname: string
   candidate_number?: string | null
+  first_photo_url?: string | null
   phone_number_1: string | null
   phone_number_2: string | null
 }
