@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import { SignInRequired, signInForSync } from "../../api/recruitmentSession"
 import { isNativeArchiveAvailable, listNativePackages, type NativePackageRecord } from "../../native/nativeArchive"
 import { getPendingInterviews } from "../../offline/interviewDb"
+import { refreshCandidateRoster } from "../../offline/candidateRosterCache"
 import { warmInterviewQuestionsCache } from "../../offline/interviewQuestionsCache"
 import { syncRecruitment } from "../../offline/syncRecruitment"
 
@@ -55,7 +56,10 @@ export default function LocalArchives() {
         setShowSignIn(false)
         void warmInterviewQuestionsCache()
       }
-      const pendingPhotos = await syncRecruitment()
+      const [pendingPhotos] = await Promise.all([
+        syncRecruitment(),
+        refreshCandidateRoster(),
+      ])
       const [archives, pendingInterviews] = await Promise.all([listNativePackages(), getPendingInterviews()])
       setRecords(archives)
       const hasPending = pendingPhotos > 0 || pendingInterviews.length > 0

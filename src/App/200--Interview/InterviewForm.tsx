@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
+import CandidatePicker from "../CandidatePicker"
+import type { RosterCandidate } from "../../api/candidateRoster"
 import {
   type AnswerValue,
   type InterviewSection,
@@ -331,6 +333,7 @@ export default function InterviewForm() {
   const [practicalTasks, setPracticalTasks] = useState<PracticalTask[]>([])
   const [answers, setAnswers] = useState<Record<number, AnswerValue>>({})
   const [practicalTaskAnswers, setPracticalTaskAnswers] = useState<PracticalTaskAnswers>({})
+  const [candidateId, setCandidateId] = useState<number>()
   const [candidateNumber, setCandidateNumber] = useState("")
   const [firstName, setFirstName] = useState("")
   const [lastName, setLastName] = useState("")
@@ -370,6 +373,7 @@ export default function InterviewForm() {
       .then(async (draft) => draft ?? await getNativeInterviewDraft())
       .then((draft) => {
         if (!active || !draft) return
+        setCandidateId(draft.candidate.candidateId)
         setCandidateNumber(draft.candidate.candidateNumber)
         setFirstName(draft.candidate.firstName)
         setLastName(draft.candidate.lastName)
@@ -395,6 +399,7 @@ export default function InterviewForm() {
 
     const saveTimer = window.setTimeout(() => {
       const candidate = {
+        candidateId,
         candidateNumber,
         firstName,
         lastName,
@@ -402,13 +407,7 @@ export default function InterviewForm() {
         phoneNumber2,
       }
       void Promise.all([saveInterviewDraft({
-        candidate: {
-          candidateNumber,
-          firstName,
-          lastName,
-          phoneNumber1,
-          phoneNumber2,
-        },
+        candidate,
         answers,
         practicalTaskAnswers,
         generalInformationComment,
@@ -425,6 +424,7 @@ export default function InterviewForm() {
     return () => window.clearTimeout(saveTimer)
   }, [
     answers,
+    candidateId,
     candidateNumber,
     savedLocally,
     submitting,
@@ -562,6 +562,7 @@ export default function InterviewForm() {
     if (!validateInterview()) return
 
     const candidate = {
+      candidateId,
       candidateNumber: candidateNumber.trim(),
       firstName: firstName.trim(),
       lastName: lastName.trim(),
@@ -636,12 +637,23 @@ export default function InterviewForm() {
     value: string,
     setter: (value: string) => void,
   ) => {
+    if (field === "first_name" || field === "last_name") setCandidateId(undefined)
     setter(value)
     setFieldErrors((current) => {
       const next = { ...current }
       delete next[field]
       return next
     })
+  }
+
+  const selectCandidate = (candidate: RosterCandidate) => {
+    setCandidateId(candidate.id)
+    setCandidateNumber(String(candidate.id))
+    setFirstName(candidate.name)
+    setLastName(candidate.surname)
+    setPhoneNumber1(candidate.phone_number_1 ?? "")
+    setPhoneNumber2(candidate.phone_number_2 ?? "")
+    setFieldErrors({})
   }
 
   if (savedLocally) {
@@ -668,6 +680,7 @@ export default function InterviewForm() {
               onClick={() => {
                 setAnswers({})
                 setPracticalTaskAnswers({})
+                setCandidateId(undefined)
                 setCandidateNumber("")
                 setFirstName("")
                 setLastName("")
@@ -752,6 +765,10 @@ export default function InterviewForm() {
 
                 <div className="grid gap-5 sm:grid-cols-2">
                   <div className="sm:col-span-2">
+                    <CandidatePicker online={isOnline} onSelect={selectCandidate} />
+                    {candidateId && <p className="mt-2 text-sm font-semibold text-[#486718]">Candidat sélectionné · #{candidateId}</p>}
+                  </div>
+                  <div className="sm:col-span-2">
                     <CandidateInput
                       id="candidate-number"
                       label="Numéro du candidat"
@@ -762,7 +779,6 @@ export default function InterviewForm() {
                       autoComplete="off"
                       placeholder="Ex. 150"
                       maxLength={20}
-                      autoFocus
                     />
                   </div>
                   <CandidateInput

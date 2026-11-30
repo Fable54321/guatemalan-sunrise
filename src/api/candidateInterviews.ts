@@ -39,6 +39,7 @@ export type QuestionAnswers = Record<number, AnswerValue>
 export type PracticalTaskAnswers = Record<string, number>
 
 export type CandidateDetails = {
+  candidateId?: number
   candidateNumber: string
   firstName: string
   lastName: string
@@ -98,6 +99,7 @@ export async function createInterview(
     signal: AbortSignal.timeout(15000),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
+      candidate_id: candidate.candidateId,
       candidate_number: candidate.candidateNumber,
       first_name: candidate.firstName,
       last_name: candidate.lastName,

@@ -61,7 +61,7 @@ const Home = () => (
           </Link>
               <Link to="/candidate-notes" className="group block rounded-[1.75rem] border border-[#dbe5d4] bg-white/75 p-6 text-[#35482e] shadow-[0_14px_40px_rgba(43,70,28,0.35)] backdrop-blur transition hover:-translate-y-1 sm:p-8">
             <span className="mb-6 grid h-12 w-12 place-items-center rounded-2xl bg-[#edf3e7] text-2xl">✎</span>
-            <span className="block text-xl font-black tracking-tight sm:text-4xl">Prise de notes</span>
+            <span className="block text-xl font-black tracking-tight sm:text-4xl">Prise <br/> de <br/> notes</span>
             
           </Link>
           <Link to="/local-archives" className="block rounded-2xl border border-[#dbe5d4] bg-white px-5 py-4 text-center text-lg font-black text-[#35482e] shadow-sm">

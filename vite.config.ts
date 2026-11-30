@@ -13,6 +13,7 @@ export default defineConfig({
     babel({ presets: [reactCompilerPreset()] }),
     VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: null,
       includeAssets: ['favicon.svg', 'icons.svg'],
       manifest: {
         name: 'Recrutement Vegibec',

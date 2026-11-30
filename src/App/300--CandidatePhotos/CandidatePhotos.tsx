@@ -2,15 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { Capacitor } from "@capacitor/core"
 import { Camera, CameraDirection, CameraResultType, CameraSource } from "@capacitor/camera"
-import { getCandidateOptions, type CandidateOption } from "../../api/candidatePhotos"
+import CandidatePicker from "../CandidatePicker"
 import { getPendingCandidatePhotos, queueCandidatePhotos } from "../../offline/candidatePhotoDb"
 import { syncRecruitment } from "../../offline/syncRecruitment"
 import { archiveCandidatePhotos } from "../../native/nativeArchive"
 
-const MAX_PHOTOS = 3
-const CANDIDATE_CACHE_KEY = "candidate-photo-options"
+const MAX_PHOTOS = 4
 
 export default function CandidatePhotos() {
+  const [candidateId, setCandidateId] = useState<number>()
   const [candidateNumber, setCandidateNumber] = useState("")
   const [candidateName, setCandidateName] = useState("")
   const [photos, setPhotos] = useState<Blob[]>([])
@@ -18,13 +18,7 @@ export default function CandidatePhotos() {
   const [cameraError, setCameraError] = useState("")
   const [message, setMessage] = useState("")
   const [pendingCount, setPendingCount] = useState(0)
-  const [candidateOptions, setCandidateOptions] = useState<CandidateOption[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(CANDIDATE_CACHE_KEY) || "[]") as CandidateOption[]
-    } catch {
-      return []
-    }
-  })
+  const [online, setOnline] = useState(() => navigator.onLine)
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -37,20 +31,18 @@ export default function CandidatePhotos() {
     const initialSync = window.setTimeout(() => {
       void refreshPendingCount().then(handleOnline)
     }, 0)
-    const handleOnline = () => void syncRecruitment().then(setPendingCount).catch(() => undefined)
+    const handleOnline = () => {
+      setOnline(navigator.onLine)
+      if (navigator.onLine) void syncRecruitment().then(setPendingCount).catch(() => undefined)
+    }
+    const handleOffline = () => setOnline(false)
     window.addEventListener("online", handleOnline)
+    window.addEventListener("offline", handleOffline)
     return () => {
       window.clearTimeout(initialSync)
       window.removeEventListener("online", handleOnline)
+      window.removeEventListener("offline", handleOffline)
     }
-  }, [])
-
-  useEffect(() => {
-    if (!navigator.onLine) return
-    getCandidateOptions().then((options) => {
-      setCandidateOptions(options)
-      localStorage.setItem(CANDIDATE_CACHE_KEY, JSON.stringify(options))
-    }).catch(() => undefined)
   }, [])
 
   useEffect(() => {
@@ -143,6 +135,7 @@ export default function CandidatePhotos() {
     try {
       await archiveCandidatePhotos({
         id,
+        candidateId,
         candidateNumber: candidateNumber.trim(),
         candidateName: candidateName.trim(),
         photos,
@@ -154,12 +147,14 @@ export default function CandidatePhotos() {
 
     await queueCandidatePhotos({
       id,
+      candidateId,
       candidateNumber: candidateNumber.trim(),
       candidateName: candidateName.trim(),
       photos,
       createdAt: new Date().toISOString(),
     })
 
+    setCandidateId(undefined)
     setCandidateNumber("")
     setCandidateName("")
     setPhotos([])
@@ -186,15 +181,20 @@ export default function CandidatePhotos() {
 
         <section className="rounded-3xl border border-[#dfe8d8] bg-white p-5 shadow-[0_18px_50px_rgba(43,70,28,0.08)] sm:p-8">
           <div className="grid gap-5 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <CandidatePicker online={online} onSelect={(candidate) => {
+                setCandidateId(candidate.id)
+                setCandidateNumber(String(candidate.id))
+                setCandidateName(`${candidate.name} ${candidate.surname}`)
+              }} />
+            </div>
             <label className="font-bold">
               Numéro du candidat
               <input
                 value={candidateNumber}
                 onChange={(event) => {
-                  const value = event.target.value
-                  setCandidateNumber(value)
-                  const match = candidateOptions.find((candidate) => candidate.candidateNumber === value.trim())
-                  if (match) setCandidateName(match.candidateName)
+                  setCandidateId(undefined)
+                  setCandidateNumber(event.target.value)
                 }}
                 inputMode="numeric"
                 autoComplete="off"
@@ -207,23 +207,13 @@ export default function CandidatePhotos() {
               <input
                 value={candidateName}
                 onChange={(event) => {
-                  const value = event.target.value
-                  setCandidateName(value)
-                  const match = candidateOptions.find((candidate) => candidate.candidateName.toLocaleLowerCase() === value.trim().toLocaleLowerCase())
-                  if (match) setCandidateNumber(match.candidateNumber)
+                  setCandidateId(undefined)
+                  setCandidateName(event.target.value)
                 }}
-                list="candidate-names"
                 autoComplete="off"
-                placeholder="Rechercher ou saisir un nom"
+                placeholder="Saisir un nom"
                 className="mt-2 w-full rounded-xl border border-[#d9e3d2] bg-[#fbfcfa] px-4 py-4 text-lg outline-none focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
               />
-              <datalist id="candidate-names">
-                {candidateOptions.map((candidate) => (
-                  <option key={candidate.candidateNumber} value={candidate.candidateName}>
-                    {candidate.candidateNumber}
-                  </option>
-                ))}
-              </datalist>
             </label>
           </div>
 
@@ -233,7 +223,7 @@ export default function CandidatePhotos() {
               <span className="font-bold text-[#64715f]">{photos.length} / {MAX_PHOTOS}</span>
             </div>
 
-            <div className="grid min-h-44 grid-cols-3 gap-3">
+            <div className="grid min-h-44 grid-cols-2 gap-3">
               {Array.from({ length: MAX_PHOTOS }, (_, index) => {
                 const photo = photos[index]
                 return photo ? (

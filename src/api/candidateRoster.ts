@@ -1,0 +1,20 @@
+import { recruitmentRequest } from "./recruitmentSession"
+
+export type RosterCandidate = {
+  id: number
+  name: string
+  surname: string
+  phone_number_1: string | null
+  phone_number_2: string | null
+}
+
+export async function getCandidateRoster() {
+  const response = await recruitmentRequest("/candidate-interviews/roster?view=picker", {
+    signal: AbortSignal.timeout(15000),
+  })
+  if (response.status === 403) throw new Error("Votre compte n’a pas accès à la liste des candidats.")
+  if (response.status === 404) throw new Error("La liste des candidats n’est pas disponible sur le serveur.")
+  if (!response.ok) throw new Error("Impossible de charger la liste des candidats.")
+  const payload = await response.json() as { candidates: RosterCandidate[] }
+  return payload.candidates
+}

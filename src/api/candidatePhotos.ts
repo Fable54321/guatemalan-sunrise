@@ -2,6 +2,7 @@ import { recruitmentRequest } from "./recruitmentSession"
 
 export type CandidatePhotoUpload = {
   id: string
+  candidateId?: number
   candidateNumber: string
   candidateName: string
   photos: Blob[]
@@ -55,6 +56,7 @@ export async function saveCandidateNote(candidateNumber: string, note: string) {
 export async function uploadCandidatePhotos(upload: CandidatePhotoUpload) {
   const body = new FormData()
   body.set("client_submission_id", upload.id)
+  if (upload.candidateId !== undefined) body.set("candidate_id", String(upload.candidateId))
   body.set("candidate_number", upload.candidateNumber)
   body.set("candidate_name", upload.candidateName)
   upload.photos.forEach((photo, index) => {

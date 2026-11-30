@@ -1,5 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Capacitor } from '@capacitor/core'
+import { registerSW } from 'virtual:pwa-register'
 import './index.css'
 import App from './App/000--App/App'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
@@ -8,6 +10,8 @@ import InterviewForm from './App/200--Interview/InterviewForm'
 import CandidatePhotos from './App/300--CandidatePhotos/CandidatePhotos'
 import LocalArchives from './App/400--LocalArchives/LocalArchives'
 import CandidateNotes from './App/500--CandidateNotes/CandidateNotes'
+
+if (!Capacitor.isNativePlatform()) registerSW()
 
 const router = createBrowserRouter(
   [

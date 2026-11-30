@@ -232,6 +232,7 @@ function arrayBufferToBase64(buffer: ArrayBuffer) {
 
 export async function archiveCandidatePhotos(input: {
   id: string
+  candidateId?: number
   candidateNumber: string
   candidateName: string
   photos: Blob[]
@@ -254,6 +255,7 @@ export async function archiveCandidatePhotos(input: {
 
   const payload = {
     clientSubmissionId: input.id,
+    candidateId: input.candidateId,
     candidateNumber: input.candidateNumber,
     candidateName: input.candidateName,
   }

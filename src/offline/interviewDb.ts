@@ -4,6 +4,7 @@ import type {
   InterviewFormDefinition,
   PracticalTaskAnswers,
 } from "../api/candidateInterviews"
+import type { RosterCandidate } from "../api/candidateRoster"
 
 const DATABASE_NAME = "vegibec-candidate-interviews"
 const DATABASE_VERSION = 1
@@ -11,6 +12,7 @@ const CACHE_STORE = "cache"
 const DRAFT_STORE = "drafts"
 const PENDING_STORE = "pendingInterviews"
 const FORM_CACHE_KEY = "activeInterviewForm"
+const ROSTER_CACHE_KEY = "candidateRoster"
 const CURRENT_DRAFT_ID = "currentInterview"
 const pendingInterviewsChanged = new EventTarget()
 
@@ -107,26 +109,35 @@ function openDatabase(): Promise<IDBDatabase> {
   return databasePromise
 }
 
-export async function cacheInterviewFormDefinition(definition: InterviewFormDefinition) {
+async function cacheValue<T>(key: string, value: T) {
   const database = await openDatabase()
   const transaction = database.transaction(CACHE_STORE, "readwrite")
   transaction.objectStore(CACHE_STORE).put({
-    key: FORM_CACHE_KEY,
-    value: definition,
+    key,
+    value,
     updatedAt: new Date().toISOString(),
-  } satisfies CacheRecord<InterviewFormDefinition>)
+  } satisfies CacheRecord<T>)
   await transactionComplete(transaction)
 }
 
-export async function getCachedInterviewFormDefinition() {
+async function getCachedValue<T>(key: string) {
   const database = await openDatabase()
   const transaction = database.transaction(CACHE_STORE, "readonly")
   const record = await requestResult(
-    transaction.objectStore(CACHE_STORE).get(FORM_CACHE_KEY),
-  ) as CacheRecord<InterviewFormDefinition> | undefined
+    transaction.objectStore(CACHE_STORE).get(key),
+  ) as CacheRecord<T> | undefined
   await transactionComplete(transaction)
   return record?.value ?? null
 }
+
+export const cacheInterviewFormDefinition = (definition: InterviewFormDefinition) =>
+  cacheValue(FORM_CACHE_KEY, definition)
+
+export const getCachedInterviewFormDefinition = () => getCachedValue<InterviewFormDefinition>(FORM_CACHE_KEY)
+
+export const cacheCandidateRoster = (candidates: RosterCandidate[]) => cacheValue(ROSTER_CACHE_KEY, candidates)
+
+export const getCachedCandidateRoster = () => getCachedValue<RosterCandidate[]>(ROSTER_CACHE_KEY)
 
 export async function saveInterviewDraft(
   draft: Omit<InterviewDraft, "id" | "updatedAt">,
