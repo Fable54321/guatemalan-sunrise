@@ -89,7 +89,7 @@ export default function CandidateNotesPage() {
     void getPendingCandidatePhotos().then((uploads) => {
       if (!active) return
       const urls: LocalPhotoUrls = {}
-      for (const upload of uploads.reverse()) {
+      for (const upload of uploads) {
         const key = upload.candidateId !== undefined ? `id:${upload.candidateId}` : `number:${upload.candidateNumber}`
         if (!urls[key] && upload.photos[0]) {
           const url = URL.createObjectURL(upload.photos[0])

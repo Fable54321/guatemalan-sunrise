@@ -98,6 +98,7 @@ export async function createInterview(
   clientSubmissionId: string,
   generalInformationComment = "",
 ) {
+  const comment = generalInformationComment.trim()
   const response = await recruitmentRequest("/candidate-interviews", {
     method: "POST",
     signal: AbortSignal.timeout(15000),
@@ -108,7 +109,7 @@ export async function createInterview(
       last_name: candidate.lastName,
       phone_number_1: candidate.phoneNumber1,
       phone_number_2: candidate.phoneNumber2,
-      general_information_comment: generalInformationComment.trim(),
+      general_information_comment: comment,
       client_submission_id: clientSubmissionId,
       answers: [
         ...Object.entries(answers).map(([questionId, value]) => ({
@@ -123,7 +124,7 @@ export async function createInterview(
     }),
   })
 
-  return parseResponse<{
+  const result = await parseResponse<{
     interview: {
       id: number
       candidate_number: string | null
@@ -131,7 +132,12 @@ export async function createInterview(
       last_name: string
       phone_number_1: string
       phone_number_2: string | null
+      general_information_comment?: string | null
       client_submission_id: string
     }
   }>(response)
+  if (comment && !result.interview.general_information_comment?.trim()) {
+    throw new Error("Le serveur n’a pas confirmé l’enregistrement du commentaire de l’entrevue.")
+  }
+  return result
 }

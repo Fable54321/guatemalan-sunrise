@@ -19,6 +19,21 @@ export type CandidateOption = {
   note: string
 }
 
+export type SavedCandidatePhoto = {
+  id: number
+  client_submission_id: string | null
+  url: string
+}
+
+export async function getCandidatePhotos(candidateId: number) {
+  const response = await recruitmentRequest(`/candidate-interviews/roster/${candidateId}/photos`, {
+    signal: AbortSignal.timeout(15000),
+  })
+  if (!response.ok) throw new Error("Impossible de charger les photos du candidat.")
+  const { photos } = await response.json() as { photos: SavedCandidatePhoto[] }
+  return photos
+}
+
 export async function getCandidateOptions() {
   const response = await recruitmentRequest("/candidate-interviews/candidates")
   if (!response.ok) throw new Error(`Candidate lookup failed (${response.status})`)
@@ -69,7 +84,7 @@ export async function uploadCandidatePhotos(upload: CandidatePhotoUpload) {
     body.append("photos", photo, `${upload.candidateNumber}-${index + 1}.jpg`)
   })
 
-  const response = await recruitmentRequest("/candidate-interviews/photos", {
+  const response = await recruitmentRequest("/candidate-interviews/photos/append", {
     method: "POST",
     body,
   })

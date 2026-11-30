@@ -344,6 +344,26 @@ export async function updateNativePackageStatus(
   )
 }
 
+export async function listArchivedCandidatePhotoBatches(candidateId: number) {
+  if (!isNativeArchiveAvailable()) return []
+  const connection = await database()
+  const result = await connection.query(`
+    SELECT id, file_paths_json AS filePathsJson
+    FROM local_packages
+    WHERE kind = 'candidate_photos' AND json_extract(payload_json, '$.candidateId') = ?
+    ORDER BY created_at, id
+  `, [candidateId])
+  const batches = (result.values ?? []) as Pick<NativePackageRecord, "id" | "filePathsJson">[]
+  return Promise.all(batches.map(async ({ id, filePathsJson }) => {
+    const paths = JSON.parse(filePathsJson) as string[]
+    const urls = await Promise.all(paths.map(async (path) => {
+      const { uri } = await Filesystem.getUri({ path, directory: Directory.Data })
+      return Capacitor.convertFileSrc(uri)
+    }))
+    return { id, urls }
+  }))
+}
+
 export async function listNativePackages() {
   if (!isNativeArchiveAvailable()) return []
   const connection = await database()

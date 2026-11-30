@@ -2,16 +2,18 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { Capacitor } from "@capacitor/core"
 import { Camera, CameraDirection, CameraResultType, CameraSource } from "@capacitor/camera"
+import { getCandidatePhotos, type SavedCandidatePhoto } from "../../api/candidatePhotos"
 import type { RosterCandidate } from "../../api/candidateRoster"
 import CandidatePicker from "../CandidatePicker"
 import { getPendingCandidatePhotos, queueCandidatePhotos, subscribeToPendingCandidatePhotos, type PendingCandidatePhotos } from "../../offline/candidatePhotoDb"
 import { getCachedCandidateRoster } from "../../offline/interviewDb"
 import { rememberCandidateFacePhoto } from "../../offline/candidateFacePhotos"
 import { syncRecruitment } from "../../offline/syncRecruitment"
-import { archiveCandidatePhotos } from "../../native/nativeArchive"
+import { archiveCandidatePhotos, listArchivedCandidatePhotoBatches } from "../../native/nativeArchive"
 
 const PHOTO_LABELS = ["Photo de face", "Photo 2", "Photo 3", "Photo 4"]
 const platform = Capacitor.getPlatform()
+type ArchivedPhotoBatch = { id: string; urls: string[] }
 
 export default function CandidatePhotos() {
   const [selectedCandidate, setSelectedCandidate] = useState<RosterCandidate>()
@@ -24,6 +26,8 @@ export default function CandidatePhotos() {
   const [cameraError, setCameraError] = useState("")
   const [message, setMessage] = useState("")
   const [pendingUploads, setPendingUploads] = useState<PendingCandidatePhotos[]>([])
+  const [gallery, setGallery] = useState<{ candidateId: number; photos: SavedCandidatePhoto[]; error?: boolean }>()
+  const [archives, setArchives] = useState<{ candidateId: number; batches: ArchivedPhotoBatch[] }>()
   const [saving, setSaving] = useState(false)
   const [online, setOnline] = useState(() => navigator.onLine)
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -31,6 +35,25 @@ export default function CandidatePhotos() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const nextEmptySlot = photoSlots.indexOf(null)
   const photoCount = photoSlots.filter(Boolean).length
+  const candidateId = selectedCandidate?.id
+  const knownServerPhotos = gallery?.candidateId === candidateId ? gallery?.photos ?? [] : []
+  const serverPhotos = online ? knownServerPhotos : []
+  const localBatches = archives?.candidateId === candidateId ? archives?.batches ?? [] : []
+  const displayedBatches = new Set(serverPhotos.map((photo) => photo.client_submission_id))
+  const savedPhotos: { key: string; photo: string | Blob }[] = serverPhotos.map(({ id, url }) => ({ key: `server-${id}`, photo: url }))
+  for (const batch of localBatches) {
+    if (displayedBatches.has(batch.id)) continue
+    displayedBatches.add(batch.id)
+    batch.urls.forEach((photo, index) => savedPhotos.push({ key: `${batch.id}-${index}`, photo }))
+  }
+  for (const upload of pendingUploads) {
+    if (candidateId === undefined || upload.candidateId !== candidateId || displayedBatches.has(upload.id)) continue
+    upload.photos.forEach((photo, index) => savedPhotos.push({ key: `${upload.id}-${index}`, photo }))
+  }
+  const hasServerPhotos = knownServerPhotos.length > 0 || Boolean(selectedCandidate?.first_photo_url)
+  const hasSavedPhotos = savedPhotos.length > 0 || hasServerPhotos
+  const loadingGallery = online && candidateId !== undefined && gallery?.candidateId !== candidateId
+  const photoLabels = hasSavedPhotos ? PHOTO_LABELS.map((_, index) => `Photo supplémentaire ${index + 1}`) : PHOTO_LABELS
 
   const refreshPendingUploads = () => {
     void getPendingCandidatePhotos().then(setPendingUploads).catch(() => undefined)
@@ -48,6 +71,26 @@ export default function CandidatePhotos() {
       window.removeEventListener("offline", updateOnline)
     }
   }, [])
+
+  useEffect(() => {
+    if (candidateId === undefined) return
+    let active = true
+    void listArchivedCandidatePhotoBatches(candidateId).then((batches) => {
+      if (active) setArchives({ candidateId, batches })
+    }).catch(() => undefined)
+    if (online) {
+      void getCandidatePhotos(candidateId).then((photos) => {
+        if (active) setGallery({ candidateId, photos })
+      }).catch(() => {
+        if (active) setGallery((current) => ({
+          candidateId,
+          photos: current?.candidateId === candidateId ? current.photos : [],
+          error: true,
+        }))
+      })
+    }
+    return () => { active = false }
+  }, [candidateId, online, pendingUploads.length])
 
   useEffect(() => {
     if (cameraSlot === null) return
@@ -115,7 +158,7 @@ export default function CandidatePhotos() {
   }
 
   const openCamera = async (slot: number) => {
-    if (slot < 0 || capturing || saving) return
+    if (slot < 0 || capturing || saving || loadingGallery) return
     // On Android the system camera intent ignores CameraDirection.Rear.
     if (platform !== "ios") {
       setCameraSlot(slot)
@@ -145,9 +188,22 @@ export default function CandidatePhotos() {
     }
   }
 
+  const clearCandidate = () => {
+    setSelectedCandidate(undefined)
+    setCandidateNumber("")
+    setCandidateName("")
+    setGallery(undefined)
+    setArchives(undefined)
+    setPhotoSlots(PHOTO_LABELS.map(() => null))
+  }
+
   const saveAndContinue = async () => {
-    if (saving) return
+    if (saving || loadingGallery) return
     setMessage("")
+    if (hasSavedPhotos && photoCount === 0) {
+      clearCandidate()
+      return
+    }
     const number = candidateNumber.trim()
     const name = candidateName.trim()
     if (!number || !name) {
@@ -155,19 +211,17 @@ export default function CandidatePhotos() {
       return
     }
     const facePhoto = photoSlots[0]
-    if (!facePhoto) {
+    if (!hasSavedPhotos && !facePhoto) {
       setMessage("Prenez la photo de face dans le premier emplacement.")
       return
     }
 
-    const candidateId = selectedCandidate?.id
     const upload = {
       id: crypto.randomUUID(),
       candidateId,
-      assignNumber: true,
+      assignNumber: !selectedCandidate?.candidate_number,
       candidateNumber: number,
       candidateName: name,
-      // The API and local archive use the first image as the candidate's main photo.
       photos: photoSlots.filter((photo): photo is Blob => photo !== null),
     }
     setSaving(true)
@@ -188,7 +242,9 @@ export default function CandidatePhotos() {
 
       await archiveCandidatePhotos(upload)
       await queueCandidatePhotos({ ...upload, createdAt: new Date().toISOString() })
-      if (candidateId !== undefined) await rememberCandidateFacePhoto(candidateId, facePhoto).catch(() => undefined)
+      if (candidateId !== undefined && !hasSavedPhotos && facePhoto) {
+        await rememberCandidateFacePhoto(candidateId, facePhoto).catch(() => undefined)
+      }
     } catch {
       setMessage("Impossible de sauvegarder les photos sur cet appareil.")
       return
@@ -196,11 +252,10 @@ export default function CandidatePhotos() {
       setSaving(false)
     }
 
-    setSelectedCandidate(undefined)
-    setCandidateNumber("")
-    setCandidateName("")
-    setPhotoSlots(PHOTO_LABELS.map(() => null))
-    setMessage("Numéro et photos enregistrés sur cet appareil. Ils seront synchronisés ensemble.")
+    clearCandidate()
+    setMessage(upload.assignNumber
+      ? "Numéro et photos enregistrés sur cet appareil. Ils seront synchronisés ensemble."
+      : "Photos ajoutées sur cet appareil. Elles seront synchronisées dès que possible.")
     if (navigator.onLine) void syncRecruitment().catch(() => undefined)
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
@@ -237,11 +292,7 @@ export default function CandidatePhotos() {
                   setCandidateNumber(candidate.candidate_number ?? pending?.candidateNumber ?? "")
                   setCandidateName(`${candidate.name.trim()} ${candidate.surname.trim()}`)
                 }}
-                onClear={() => {
-                  setSelectedCandidate(undefined)
-                  setCandidateNumber("")
-                  setCandidateName("")
-                }}
+                onClear={clearCandidate}
               />
             </div>
             <label className="font-bold">
@@ -271,27 +322,49 @@ export default function CandidatePhotos() {
             )}
           </div>
 
+          {candidateId !== undefined && (
+            <div className="mt-8">
+              {loadingGallery && <p role="status" className="text-sm text-[#64715f]">Chargement des photos enregistrées…</p>}
+              {online && gallery?.error && <p role="status" className="text-sm text-[#64715f]">Impossible de charger les photos enregistrées sur le serveur.</p>}
+              {!online && hasServerPhotos && savedPhotos.length === 0 && <p className="text-sm text-[#64715f]">Les photos du serveur seront disponibles une fois en ligne.</p>}
+              {savedPhotos.length > 0 && (
+                <section aria-label="Photos enregistrées">
+                  <h2 className="mb-4 text-xl font-black">Photos enregistrées</h2>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {savedPhotos.map(({ key, photo }, index) => (
+                      <PhotoPreview
+                        key={key}
+                        photo={photo}
+                        label={index === 0 && (serverPhotos.length > 0 || !hasServerPhotos) ? PHOTO_LABELS[0] : `Photo ${index + 1}`}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
+
           <div className="mt-8">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-xl font-black">Photos</h2>
+              <h2 className="text-xl font-black">{hasSavedPhotos ? "Ajouter des photos" : "Photos"}</h2>
               <span className="font-bold text-[#64715f]">{photoCount} / {PHOTO_LABELS.length}</span>
             </div>
 
             <div className="grid min-h-44 grid-cols-2 gap-3">
-              {PHOTO_LABELS.map((label, index) => {
+              {photoLabels.map((label, index) => {
                 const photo = photoSlots[index]
                 return (
                   <div key={label} className="space-y-2">
-                    <p className={`text-sm font-black ${index === 0 ? "text-[#486718]" : "text-[#64715f]"}`}>{label}</p>
+                    <p className={`text-sm font-black ${index === 0 && !hasSavedPhotos ? "text-[#486718]" : "text-[#64715f]"}`}>{label}</p>
                     {photo ? (
                       <PhotoPreview photo={photo} label={label} onRemove={() => setPhoto(index, null)} />
                     ) : (
                       <button
                         type="button"
                         aria-label={`Prendre la ${label.toLowerCase()}`}
-                        disabled={capturing || saving}
+                        disabled={capturing || saving || loadingGallery}
                         onClick={() => void openCamera(index)}
-                        className={`grid min-h-44 w-full place-items-center rounded-2xl border-2 border-dashed text-4xl font-semibold transition hover:bg-[#edf3e7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#668f20] disabled:opacity-50 ${index === 0 ? "border-[#9ab773] bg-[#edf3e7] text-[#486718]" : "border-[#d9e3d2] bg-[#f8faf6] text-[#64715f]"}`}
+                        className={`grid min-h-44 w-full place-items-center rounded-2xl border-2 border-dashed text-4xl font-semibold transition hover:bg-[#edf3e7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#668f20] disabled:opacity-50 ${index === 0 && !hasSavedPhotos ? "border-[#9ab773] bg-[#edf3e7] text-[#486718]" : "border-[#d9e3d2] bg-[#f8faf6] text-[#64715f]"}`}
                       >
                         <span aria-hidden="true">+</span>
                       </button>
@@ -303,7 +376,7 @@ export default function CandidatePhotos() {
 
             <button
               type="button"
-              disabled={nextEmptySlot < 0 || capturing || saving}
+              disabled={nextEmptySlot < 0 || capturing || saving || loadingGallery}
               onClick={() => void openCamera(nextEmptySlot)}
               className="mt-5 w-full rounded-2xl bg-[#5d861b] px-6 py-5 text-xl font-black text-white shadow-[0_14px_35px_rgba(67,101,20,0.28)] disabled:cursor-not-allowed disabled:opacity-45"
             >
@@ -312,7 +385,7 @@ export default function CandidatePhotos() {
           </div>
         </section>
 
-        <button type="button" disabled={saving} onClick={() => void saveAndContinue()} className="mt-6 w-full rounded-2xl bg-[#24351e] px-6 py-5 text-xl font-black text-white shadow-lg disabled:opacity-45">
+        <button type="button" disabled={saving || loadingGallery} onClick={() => void saveAndContinue()} className="mt-6 w-full rounded-2xl bg-[#24351e] px-6 py-5 text-xl font-black text-white shadow-lg disabled:opacity-45">
           {saving ? "Enregistrement…" : "Candidat suivant →"}
         </button>
       </div>
@@ -320,7 +393,7 @@ export default function CandidatePhotos() {
       {cameraSlot !== null && (
         <div className="fixed inset-0 z-50 flex flex-col bg-black text-white" role="dialog" aria-modal="true" aria-label="Caméra">
           <div className="flex items-center justify-between px-5 py-4">
-            <span className="font-bold">{PHOTO_LABELS[cameraSlot]}</span>
+            <span className="font-bold">{photoLabels[cameraSlot]}</span>
             <button type="button" onClick={closeCamera} className="rounded-full bg-white/15 px-4 py-2 font-bold">Fermer</button>
           </div>
           <div className="relative min-h-0 flex-1 overflow-hidden bg-[#101010]">
@@ -344,16 +417,17 @@ export default function CandidatePhotos() {
   )
 }
 
-function PhotoPreview({ photo, label, onRemove }: { photo: Blob; label: string; onRemove: () => void }) {
-  const url = useMemo(() => URL.createObjectURL(photo), [photo])
+function PhotoPreview({ photo, label, onRemove }: { photo: Blob | string; label: string; onRemove?: () => void }) {
+  const url = useMemo(() => typeof photo === "string" ? photo : URL.createObjectURL(photo), [photo])
   useEffect(() => {
+    if (typeof photo === "string") return
     return () => URL.revokeObjectURL(url)
-  }, [url])
+  }, [photo, url])
 
   return (
     <div className="relative overflow-hidden rounded-2xl bg-black">
-      <img src={url} alt={label} className="h-44 w-full object-cover" />
-      <button type="button" onClick={onRemove} aria-label={`Supprimer la ${label.toLowerCase()}`} className="absolute right-2 top-2 grid h-10 w-10 place-items-center rounded-full bg-black/70 text-xl font-bold text-white">×</button>
+      <img src={url} alt={label} loading={onRemove ? undefined : "lazy"} className="h-44 w-full object-cover" />
+      {onRemove && <button type="button" onClick={onRemove} aria-label={`Supprimer la ${label.toLowerCase()}`} className="absolute right-2 top-2 grid h-10 w-10 place-items-center rounded-full bg-black/70 text-xl font-bold text-white">×</button>}
     </div>
   )
 }
