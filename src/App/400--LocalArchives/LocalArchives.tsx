@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Link } from "react-router-dom"
+import { Link, useLocation } from "react-router-dom"
 import CandidatePicker from "../CandidatePicker"
 import type { RosterCandidate } from "../../api/candidateRoster"
 import { SignInRequired, signInForSync } from "../../api/recruitmentSession"
@@ -10,6 +10,7 @@ import { refreshCandidateRoster } from "../../offline/candidateRosterCache"
 import { warmInterviewQuestionsCache } from "../../offline/interviewQuestionsCache"
 import { syncRecruitment } from "../../offline/syncRecruitment"
 import { findInterviewsNeedingCandidate, repairInterviewCandidate } from "../../offline/repairInterviewCandidate"
+import { readPendingCandidateNotes } from "../../offline/candidateNoteDb"
 
 const statusLabels: Record<string, string> = {
   pending: "En attente",
@@ -19,6 +20,7 @@ const statusLabels: Record<string, string> = {
 }
 
 export default function LocalArchives() {
+  const location = useLocation()
   const [records, setRecords] = useState<NativePackageRecord[]>([])
   const [drafts, setDrafts] = useState<InterviewDraft[]>([])
   const [pending, setPending] = useState<PendingInterview[]>([])
@@ -26,7 +28,7 @@ export default function LocalArchives() {
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
   const [online, setOnline] = useState(() => navigator.onLine)
-  const [showSignIn, setShowSignIn] = useState(false)
+  const [showSignIn, setShowSignIn] = useState(() => location.state?.signInForSync === true)
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [repairId, setRepairId] = useState<string>()
@@ -79,6 +81,7 @@ export default function LocalArchives() {
       const { archives, interviews } = await refresh()
       setShowSignIn(false)
       const hasPending = pendingPhotos > 0 || interviews.length > 0
+        || Object.keys(readPendingCandidateNotes()).length > 0
         || archives.some((record) => record.status !== "draft" && record.status !== "synced")
       setMessage(hasPending ? "Des données restent en attente de synchronisation." : "Synchronisation terminée.")
     } catch (cause) {

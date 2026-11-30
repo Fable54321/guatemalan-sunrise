@@ -2,18 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import {
   getCandidateOptions,
-  saveCandidateNote,
   type CandidateOption,
 } from "../../api/candidatePhotos"
+import { cacheCandidateNotes, migrateLegacyCandidateNotes, queueCandidateNote, readCandidateNotes, readPendingCandidateNotes } from "../../offline/candidateNoteDb"
 import { getPendingCandidatePhotos } from "../../offline/candidatePhotoDb"
+import { syncCandidateNote } from "../../offline/syncCandidateNotes"
 import CandidateFacePhoto from "../CandidateFacePhoto"
 
 const CANDIDATE_CACHE_KEY = "candidate-photo-options"
-const CANDIDATE_NOTES_KEY = "candidate-notes"
-const PENDING_NOTES_KEY = "candidate-notes-pending"
-const NOTES_MIGRATED_KEY = "candidate-notes-server-migrated"
-
-type CandidateNotes = Record<string, string>
 type LocalPhotoUrls = Record<string, string>
 type SaveStatus = Record<string, "saving" | "saved" | "pending" | "error">
 
@@ -26,16 +22,10 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 const readCandidates = () => readJson<CandidateOption[]>(CANDIDATE_CACHE_KEY, [])
-const readNotes = () => readJson<CandidateNotes>(CANDIDATE_NOTES_KEY, {})
-const readPendingNotes = () => readJson<CandidateNotes>(PENDING_NOTES_KEY, {})
-
-function writeNotes(key: string, notes: CandidateNotes) {
-  localStorage.setItem(key, JSON.stringify(notes))
-}
 
 export default function CandidateNotesPage() {
   const [candidates, setCandidates] = useState<CandidateOption[]>(readCandidates)
-  const [notes, setNotes] = useState<CandidateNotes>(readNotes)
+  const [notes, setNotes] = useState(readCandidateNotes)
   const [localPhotos, setLocalPhotos] = useState<LocalPhotoUrls>({})
   const [saveStatus, setSaveStatus] = useState<SaveStatus>({})
   const [search, setSearch] = useState("")
@@ -43,7 +33,8 @@ export default function CandidateNotesPage() {
   const [online, setOnline] = useState(() => navigator.onLine)
   const saveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
 
-  const syncNote = useCallback(async (candidateNumber: string, note: string) => {
+  const syncNote = useCallback(async (candidateNumber: string) => {
+    if (!Object.hasOwn(readPendingCandidateNotes(), candidateNumber)) return
     if (!navigator.onLine) {
       setSaveStatus((current) => ({ ...current, [candidateNumber]: "pending" }))
       return
@@ -51,37 +42,23 @@ export default function CandidateNotesPage() {
 
     setSaveStatus((current) => ({ ...current, [candidateNumber]: "saving" }))
     try {
-      await saveCandidateNote(candidateNumber, note)
-      const pending = readPendingNotes()
-      if (pending[candidateNumber] === note) {
-        delete pending[candidateNumber]
-        writeNotes(PENDING_NOTES_KEY, pending)
-        setSaveStatus((current) => ({ ...current, [candidateNumber]: "saved" }))
-      } else {
-        setSaveStatus((current) => ({ ...current, [candidateNumber]: "pending" }))
-      }
+      await syncCandidateNote(candidateNumber)
+      const status = Object.hasOwn(readPendingCandidateNotes(), candidateNumber) ? "pending" : "saved"
+      setSaveStatus((current) => ({ ...current, [candidateNumber]: status }))
     } catch {
       setSaveStatus((current) => ({ ...current, [candidateNumber]: "error" }))
     }
   }, [])
 
   const syncPendingNotes = useCallback(() => {
-    for (const [candidateNumber, note] of Object.entries(readPendingNotes())) {
-      void syncNote(candidateNumber, note)
+    for (const candidateNumber of Object.keys(readPendingCandidateNotes())) {
+      void syncNote(candidateNumber)
     }
   }, [syncNote])
 
   useEffect(() => {
     const timers = saveTimers.current
-    const existingNotes = readNotes()
-    if (!localStorage.getItem(NOTES_MIGRATED_KEY)) {
-      const pending = { ...readPendingNotes() }
-      for (const [candidateNumber, note] of Object.entries(existingNotes)) {
-        if (note.trim()) pending[candidateNumber] = note
-      }
-      writeNotes(PENDING_NOTES_KEY, pending)
-      localStorage.setItem(NOTES_MIGRATED_KEY, "true")
-    }
+    migrateLegacyCandidateNotes()
 
     let active = true
     const objectUrls: string[] = []
@@ -101,17 +78,21 @@ export default function CandidateNotesPage() {
     }).catch(() => undefined)
 
     if (navigator.onLine) {
+      const pendingAtLoad = readPendingCandidateNotes()
+      const notesAtLoad = readCandidateNotes()
       void getCandidateOptions().then((options) => {
         if (!active) return
-        const pending = readPendingNotes()
-        const mergedNotes = Object.fromEntries(options.map((candidate) => [
-          candidate.candidateNumber,
-          pending[candidate.candidateNumber] ?? candidate.note,
-        ]))
+        const pending = readPendingCandidateNotes()
+        const latestNotes = readCandidateNotes()
+        const mergedNotes = Object.fromEntries(options.map(({ candidateNumber, note }) => {
+          const localNote = latestNotes[candidateNumber]
+          const changedNote = localNote !== notesAtLoad[candidateNumber] ? localNote : pendingAtLoad[candidateNumber]
+          return [candidateNumber, pending[candidateNumber] ?? changedNote ?? note]
+        }))
         setCandidates(options)
         setNotes(mergedNotes)
         localStorage.setItem(CANDIDATE_CACHE_KEY, JSON.stringify(options))
-        writeNotes(CANDIDATE_NOTES_KEY, mergedNotes)
+        cacheCandidateNotes(mergedNotes)
         syncPendingNotes()
       }).catch(() => undefined).finally(() => {
         if (active) setLoading(false)
@@ -147,19 +128,18 @@ export default function CandidateNotesPage() {
   const updateNote = (candidateNumber: string, note: string) => {
     setNotes((current) => {
       const updated = { ...current, [candidateNumber]: note }
-      writeNotes(CANDIDATE_NOTES_KEY, updated)
+      cacheCandidateNotes(updated)
       return updated
     })
 
-    const pending = { ...readPendingNotes(), [candidateNumber]: note }
-    writeNotes(PENDING_NOTES_KEY, pending)
+    queueCandidateNote(candidateNumber, note)
     setSaveStatus((current) => ({ ...current, [candidateNumber]: "pending" }))
 
     const currentTimer = saveTimers.current.get(candidateNumber)
     if (currentTimer) clearTimeout(currentTimer)
     saveTimers.current.set(candidateNumber, setTimeout(() => {
       saveTimers.current.delete(candidateNumber)
-      void syncNote(candidateNumber, note)
+      void syncNote(candidateNumber)
     }, 700))
   }
 
@@ -245,8 +225,7 @@ export default function CandidateNotesPage() {
                         const timer = saveTimers.current.get(candidate.candidateNumber)
                         if (timer) clearTimeout(timer)
                         saveTimers.current.delete(candidate.candidateNumber)
-                        const note = notes[candidate.candidateNumber] || ""
-                        void syncNote(candidate.candidateNumber, note)
+                        void syncNote(candidate.candidateNumber)
                       }}
                       placeholder={`Écrire une note sur ${candidate.candidateName}…`}
                       className="min-h-44 flex-1 resize-y rounded-2xl border border-[#cfddc5] bg-[#fbfcfa] p-4 text-base font-semibold leading-relaxed outline-none transition focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/15"

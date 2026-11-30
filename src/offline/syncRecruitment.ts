@@ -4,6 +4,7 @@ import { getPendingInterviews } from "./interviewDb"
 import { getPendingCandidatePhotos } from "./candidatePhotoDb"
 import { syncPendingInterviews } from "./syncPendingInterviews"
 import { syncCandidatePhotos } from "./syncCandidatePhotos"
+import { syncPendingCandidateNotes } from "./syncCandidateNotes"
 
 let activeSync: Promise<number> | undefined
 
@@ -22,7 +23,9 @@ async function runSync() {
     ]))
   }
 
-  return syncCandidatePhotos()
+  const pendingPhotos = await syncCandidatePhotos()
+  await syncPendingCandidateNotes()
+  return pendingPhotos
 }
 
 export function syncRecruitment() {

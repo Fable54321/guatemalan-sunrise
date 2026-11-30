@@ -1,14 +1,16 @@
 import { Link } from "react-router-dom";
+import PendingSyncNotice from "./PendingSyncNotice";
 
 const Home = () => (
   <main className="relative min-h-screen flex flex-col items-center overflow-hidden bg-[#f3f6ef] px-5 py-10 text-[#24351e] sm:px-8">
     <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-[#dceabd]/70 blur-3xl" />
     <div className="pointer-events-none absolute -bottom-40 -left-32 h-96 w-96 rounded-full bg-[#e8efd9] blur-3xl" />
 
-    <div className="relative mx-auto flex min-h-[calc(100vh-5rem)] max-w-5xl flex-col items-center">
+    <div className="relative mx-auto flex min-h-[calc(100vh-5rem)] w-full max-w-5xl flex-col items-center">
       <header className="flex flex-col items-center gap-3">
         <h1 className="text-7xl font-semibold text-shadow-lg">Recrutement</h1>
       </header>
+      <PendingSyncNotice />
 
       <section className=" grid items-center gap-10 py-14  lg:gap-16 max-w-[20rem]">
         <div className="space-y-4">

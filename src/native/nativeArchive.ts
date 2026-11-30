@@ -29,6 +29,7 @@ export type NativePackageRecord = {
 }
 
 let databasePromise: Promise<SQLiteDBConnection> | null = null
+const nativeSyncQueueChanged = new EventTarget()
 
 export const isNativeArchiveAvailable = () => Capacitor.isNativePlatform()
 
@@ -136,6 +137,7 @@ async function upsertPackage(record: NativePackageRecord) {
       record.updatedAt, record.syncedAt, record.lastError, record.serverId,
     ],
   )
+  if (record.status !== "draft") nativeSyncQueueChanged.dispatchEvent(new Event("change"))
 }
 
 export async function archiveInterview(input: {
@@ -342,6 +344,21 @@ export async function updateNativePackageStatus(
       id,
     ],
   )
+  nativeSyncQueueChanged.dispatchEvent(new Event("change"))
+}
+
+export async function listPendingNativePackages() {
+  if (!isNativeArchiveAvailable()) return []
+  const connection = await database()
+  const result = await connection.query(`
+    SELECT id, kind FROM local_packages WHERE status IN ('pending', 'syncing', 'failed')
+  `)
+  return (result.values ?? []) as Pick<NativePackageRecord, "id" | "kind">[]
+}
+
+export function subscribeToPendingNativePackages(listener: () => void) {
+  nativeSyncQueueChanged.addEventListener("change", listener)
+  return () => nativeSyncQueueChanged.removeEventListener("change", listener)
 }
 
 export async function listArchivedCandidatePhotoBatches(candidateId: number) {

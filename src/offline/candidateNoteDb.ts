@@ -1,0 +1,67 @@
+const NOTES_KEY = "candidate-notes"
+const PENDING_NOTES_KEY = "candidate-notes-pending"
+const NOTES_MIGRATED_KEY = "candidate-notes-server-migrated"
+const pendingNotesChanged = new EventTarget()
+
+type CandidateNotes = Record<string, string>
+
+function readNotes(key: string): CandidateNotes {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(key) || "{}")
+    if (!stored || typeof stored !== "object" || Array.isArray(stored)) return {}
+    return Object.fromEntries(Object.entries(stored).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
+  } catch {
+    return {}
+  }
+}
+
+export const readCandidateNotes = () => readNotes(NOTES_KEY)
+export const readPendingCandidateNotes = () => readNotes(PENDING_NOTES_KEY)
+
+export function cacheCandidateNotes(notes: CandidateNotes) {
+  localStorage.setItem(NOTES_KEY, JSON.stringify(notes))
+}
+
+function writePendingNotes(notes: CandidateNotes) {
+  localStorage.setItem(PENDING_NOTES_KEY, JSON.stringify(notes))
+  pendingNotesChanged.dispatchEvent(new Event("change"))
+}
+
+export function migrateLegacyCandidateNotes() {
+  try {
+    if (localStorage.getItem(NOTES_MIGRATED_KEY)) return
+    const legacyNotes = Object.entries(readCandidateNotes()).filter(([, note]) => note.trim())
+    if (legacyNotes.length > 0) {
+      const pending = { ...Object.fromEntries(legacyNotes), ...readPendingCandidateNotes() }
+      localStorage.setItem(PENDING_NOTES_KEY, JSON.stringify(pending))
+    }
+    localStorage.setItem(NOTES_MIGRATED_KEY, "true")
+    if (legacyNotes.length > 0) pendingNotesChanged.dispatchEvent(new Event("change"))
+  } catch {
+    // Keep the legacy notes available if local storage cannot be updated.
+  }
+}
+
+export function queueCandidateNote(candidateNumber: string, note: string) {
+  writePendingNotes({ ...readPendingCandidateNotes(), [candidateNumber]: note })
+}
+
+export function acknowledgeCandidateNote(candidateNumber: string, note: string) {
+  const pending = readPendingCandidateNotes()
+  if (pending[candidateNumber] !== note) return false
+  delete pending[candidateNumber]
+  writePendingNotes(pending)
+  return true
+}
+
+export function subscribeToPendingCandidateNotes(listener: () => void) {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === PENDING_NOTES_KEY || event.key === null) listener()
+  }
+  pendingNotesChanged.addEventListener("change", listener)
+  window.addEventListener("storage", onStorage)
+  return () => {
+    pendingNotesChanged.removeEventListener("change", listener)
+    window.removeEventListener("storage", onStorage)
+  }
+}

@@ -65,6 +65,7 @@ export async function saveCandidateNote(candidateNumber: string, note: string) {
     `/candidate-interviews/candidates/${encodeURIComponent(candidateNumber)}/note`,
     {
       method: "PUT",
+      signal: AbortSignal.timeout(15000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ note }),
     },
