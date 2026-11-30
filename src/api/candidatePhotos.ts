@@ -1,3 +1,5 @@
+import { recruitmentRequest } from "./recruitmentSession"
+
 export type CandidatePhotoUpload = {
   id: string
   candidateNumber: string
@@ -9,14 +11,12 @@ export type CandidateOption = {
   candidateNumber: string
   candidateName: string
   firstPhotoUrl?: string
+  photoUrls: string[]
+  note: string
 }
 
-const apiBaseUrl = (import.meta.env.VITE_API_URL || "http://localhost:3000").replace(/\/$/, "")
-
 export async function getCandidateOptions() {
-  const response = await fetch(`${apiBaseUrl}/candidate-interviews/candidates`, {
-    credentials: "include",
-  })
+  const response = await recruitmentRequest("/candidate-interviews/candidates")
   if (!response.ok) throw new Error(`Candidate lookup failed (${response.status})`)
 
   const payload = await response.json() as {
@@ -26,13 +26,30 @@ export async function getCandidateOptions() {
       last_name: string | null
       first_photo_url?: string | null
       photo_url?: string | null
+      photo_urls?: string[] | null
+      note?: string | null
     }>
   }
   return payload.candidates.map((candidate) => ({
     candidateNumber: candidate.candidate_number,
     candidateName: [candidate.first_name, candidate.last_name].filter(Boolean).join(" "),
     firstPhotoUrl: candidate.first_photo_url || candidate.photo_url || undefined,
+    photoUrls: candidate.photo_urls || [],
+    note: candidate.note || "",
   })).filter((candidate) => candidate.candidateName)
+}
+
+export async function saveCandidateNote(candidateNumber: string, note: string) {
+  const response = await recruitmentRequest(
+    `/candidate-interviews/candidates/${encodeURIComponent(candidateNumber)}/note`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ note }),
+    },
+  )
+
+  if (!response.ok) throw new Error(`Candidate note save failed (${response.status})`)
 }
 
 export async function uploadCandidatePhotos(upload: CandidatePhotoUpload) {
@@ -44,9 +61,8 @@ export async function uploadCandidatePhotos(upload: CandidatePhotoUpload) {
     body.append("photos", photo, `${upload.candidateNumber}-${index + 1}.jpg`)
   })
 
-  const response = await fetch(`${apiBaseUrl}/candidate-interviews/photos`, {
+  const response = await recruitmentRequest("/candidate-interviews/photos", {
     method: "POST",
-    credentials: "include",
     body,
   })
 

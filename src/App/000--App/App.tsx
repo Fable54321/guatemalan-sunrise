@@ -8,7 +8,11 @@ import { warmInterviewQuestionsCache } from "../../offline/interviewQuestionsCac
 import { App as CapacitorApp } from "@capacitor/app"
 import { Capacitor, type PluginListenerHandle } from "@capacitor/core"
 import { Network } from "@capacitor/network"
-import { syncNativeArchive } from "../../native/syncNativeArchive"
+import { syncRecruitment } from "../../offline/syncRecruitment"
+
+function syncInBackground() {
+  if (navigator.onLine) void syncRecruitment().catch(() => undefined)
+}
 
 function App() {
   const [savedInterviewCount, setSavedInterviewCount] = useState(0)
@@ -16,6 +20,7 @@ function App() {
   useEffect(() => {
     const warmCache = () => {
       void warmInterviewQuestionsCache()
+      syncInBackground()
     }
 
     warmCache()
@@ -32,14 +37,17 @@ function App() {
 
     const initializeNativeSync = async () => {
       networkListener = await Network.addListener("networkStatusChange", (status) => {
-        if (status.connected) void syncNativeArchive()
+        if (status.connected) syncInBackground()
       })
       appListener = await CapacitorApp.addListener("appStateChange", (state) => {
-        if (state.isActive) void syncNativeArchive()
+        if (state.isActive) syncInBackground()
       })
-      if (active) await syncNativeArchive()
+      if (!active) {
+        void networkListener.remove()
+        void appListener.remove()
+      }
     }
-    void initializeNativeSync()
+    void initializeNativeSync().catch(() => undefined)
 
     return () => {
       active = false

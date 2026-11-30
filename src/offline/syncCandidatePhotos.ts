@@ -1,4 +1,5 @@
 import { uploadCandidatePhotos } from "../api/candidatePhotos"
+import { SignInRequired } from "../api/recruitmentSession"
 import { getPendingCandidatePhotos, removePendingCandidatePhotos } from "./candidatePhotoDb"
 import { updateNativePackageStatus } from "../native/nativeArchive"
 
@@ -17,6 +18,10 @@ export function syncCandidatePhotos() {
         await updateNativePackageStatus(upload.id, "synced")
         await removePendingCandidatePhotos(upload.id)
       } catch (error) {
+        if (error instanceof SignInRequired) {
+          await updateNativePackageStatus(upload.id, "pending")
+          throw error
+        }
         await updateNativePackageStatus(upload.id, "failed", {
           error: error instanceof Error ? error.message : "Photo synchronization failed",
         })

@@ -1,3 +1,5 @@
+import { recruitmentRequest } from "./recruitmentSession"
+
 export type AnswerType = "boolean" | "integer" | "rating" | "select" | "text"
 
 export type InterviewQuestion = {
@@ -62,8 +64,6 @@ export class ApiError extends Error {
   }
 }
 
-const apiBaseUrl = (import.meta.env.VITE_API_URL || "http://localhost:3000").replace(/\/$/, "")
-
 async function parseResponse<T>(response: Response): Promise<T> {
   const payload = (await response.json().catch(() => ({}))) as T & ApiErrorPayload
 
@@ -78,10 +78,9 @@ async function parseResponse<T>(response: Response): Promise<T> {
   return payload
 }
 
-export async function getInterviewQuestions(signal?: AbortSignal) {
-  const response = await fetch(`${apiBaseUrl}/candidate-interviews/questions`, {
-    credentials: "include",
-    signal,
+export async function getInterviewQuestions() {
+  const response = await recruitmentRequest("/candidate-interviews/questions", {
+    signal: AbortSignal.timeout(15000),
   })
 
   return parseResponse<InterviewFormDefinition>(response)
@@ -94,9 +93,9 @@ export async function createInterview(
   clientSubmissionId: string,
   generalInformationComment = "",
 ) {
-  const response = await fetch(`${apiBaseUrl}/candidate-interviews`, {
+  const response = await recruitmentRequest("/candidate-interviews", {
     method: "POST",
-    credentials: "include",
+    signal: AbortSignal.timeout(15000),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       candidate_number: candidate.candidateNumber,

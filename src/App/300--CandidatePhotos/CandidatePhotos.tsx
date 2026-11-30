@@ -4,7 +4,7 @@ import { Capacitor } from "@capacitor/core"
 import { Camera, CameraDirection, CameraResultType, CameraSource } from "@capacitor/camera"
 import { getCandidateOptions, type CandidateOption } from "../../api/candidatePhotos"
 import { getPendingCandidatePhotos, queueCandidatePhotos } from "../../offline/candidatePhotoDb"
-import { syncCandidatePhotos } from "../../offline/syncCandidatePhotos"
+import { syncRecruitment } from "../../offline/syncRecruitment"
 import { archiveCandidatePhotos } from "../../native/nativeArchive"
 
 const MAX_PHOTOS = 3
@@ -35,9 +35,9 @@ export default function CandidatePhotos() {
 
   useEffect(() => {
     const initialSync = window.setTimeout(() => {
-      void refreshPendingCount().then(() => syncCandidatePhotos().then(setPendingCount))
+      void refreshPendingCount().then(handleOnline)
     }, 0)
-    const handleOnline = () => void syncCandidatePhotos().then(setPendingCount)
+    const handleOnline = () => void syncRecruitment().then(setPendingCount).catch(() => undefined)
     window.addEventListener("online", handleOnline)
     return () => {
       window.clearTimeout(initialSync)
@@ -165,7 +165,7 @@ export default function CandidatePhotos() {
     setPhotos([])
     setMessage("Photos enregistrées. Prêt pour le candidat suivant.")
     await refreshPendingCount()
-    if (navigator.onLine) void syncCandidatePhotos().then(setPendingCount)
+    if (navigator.onLine) void syncRecruitment().then(setPendingCount).catch(() => undefined)
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
 

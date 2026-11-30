@@ -1,38 +1,86 @@
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { getCandidateOptions, type CandidateOption } from "../../api/candidatePhotos"
+import {
+  getCandidateOptions,
+  saveCandidateNote,
+  type CandidateOption,
+} from "../../api/candidatePhotos"
 import { getPendingCandidatePhotos } from "../../offline/candidatePhotoDb"
 
 const CANDIDATE_CACHE_KEY = "candidate-photo-options"
 const CANDIDATE_NOTES_KEY = "candidate-notes"
+const PENDING_NOTES_KEY = "candidate-notes-pending"
+const NOTES_MIGRATED_KEY = "candidate-notes-server-migrated"
 
 type CandidateNotes = Record<string, string>
 type LocalPhotoUrls = Record<string, string>
+type SaveStatus = Record<string, "saving" | "saved" | "pending" | "error">
 
-function readCandidates() {
+function readJson<T>(key: string, fallback: T): T {
   try {
-    return JSON.parse(localStorage.getItem(CANDIDATE_CACHE_KEY) || "[]") as CandidateOption[]
+    return JSON.parse(localStorage.getItem(key) || "") as T
   } catch {
-    return []
+    return fallback
   }
 }
 
-function readNotes() {
-  try {
-    return JSON.parse(localStorage.getItem(CANDIDATE_NOTES_KEY) || "{}") as CandidateNotes
-  } catch {
-    return {}
-  }
+const readCandidates = () => readJson<CandidateOption[]>(CANDIDATE_CACHE_KEY, [])
+const readNotes = () => readJson<CandidateNotes>(CANDIDATE_NOTES_KEY, {})
+const readPendingNotes = () => readJson<CandidateNotes>(PENDING_NOTES_KEY, {})
+
+function writeNotes(key: string, notes: CandidateNotes) {
+  localStorage.setItem(key, JSON.stringify(notes))
 }
 
-export default function CandidateNotes() {
+export default function CandidateNotesPage() {
   const [candidates, setCandidates] = useState<CandidateOption[]>(readCandidates)
   const [notes, setNotes] = useState<CandidateNotes>(readNotes)
   const [localPhotos, setLocalPhotos] = useState<LocalPhotoUrls>({})
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>({})
   const [search, setSearch] = useState("")
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => navigator.onLine)
+  const saveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+
+  const syncNote = useCallback(async (candidateNumber: string, note: string) => {
+    if (!navigator.onLine) {
+      setSaveStatus((current) => ({ ...current, [candidateNumber]: "pending" }))
+      return
+    }
+
+    setSaveStatus((current) => ({ ...current, [candidateNumber]: "saving" }))
+    try {
+      await saveCandidateNote(candidateNumber, note)
+      const pending = readPendingNotes()
+      if (pending[candidateNumber] === note) {
+        delete pending[candidateNumber]
+        writeNotes(PENDING_NOTES_KEY, pending)
+        setSaveStatus((current) => ({ ...current, [candidateNumber]: "saved" }))
+      } else {
+        setSaveStatus((current) => ({ ...current, [candidateNumber]: "pending" }))
+      }
+    } catch {
+      setSaveStatus((current) => ({ ...current, [candidateNumber]: "error" }))
+    }
+  }, [])
+
+  const syncPendingNotes = useCallback(() => {
+    for (const [candidateNumber, note] of Object.entries(readPendingNotes())) {
+      void syncNote(candidateNumber, note)
+    }
+  }, [syncNote])
 
   useEffect(() => {
+    const timers = saveTimers.current
+    const existingNotes = readNotes()
+    if (!localStorage.getItem(NOTES_MIGRATED_KEY)) {
+      const pending = { ...readPendingNotes() }
+      for (const [candidateNumber, note] of Object.entries(existingNotes)) {
+        if (note.trim()) pending[candidateNumber] = note
+      }
+      writeNotes(PENDING_NOTES_KEY, pending)
+      localStorage.setItem(NOTES_MIGRATED_KEY, "true")
+    }
+
     let active = true
     const objectUrls: string[] = []
 
@@ -49,23 +97,34 @@ export default function CandidateNotes() {
       setLocalPhotos(urls)
     }).catch(() => undefined)
 
-    if (!navigator.onLine) {
-      setLoading(false)
-    } else {
+    if (navigator.onLine) {
       void getCandidateOptions().then((options) => {
         if (!active) return
+        const pending = readPendingNotes()
+        const mergedNotes = Object.fromEntries(options.map((candidate) => [
+          candidate.candidateNumber,
+          pending[candidate.candidateNumber] ?? candidate.note,
+        ]))
         setCandidates(options)
+        setNotes(mergedNotes)
         localStorage.setItem(CANDIDATE_CACHE_KEY, JSON.stringify(options))
+        writeNotes(CANDIDATE_NOTES_KEY, mergedNotes)
+        syncPendingNotes()
       }).catch(() => undefined).finally(() => {
         if (active) setLoading(false)
       })
     }
 
+    const handleOnline = () => syncPendingNotes()
+    window.addEventListener("online", handleOnline)
+
     return () => {
       active = false
+      window.removeEventListener("online", handleOnline)
       objectUrls.forEach((url) => URL.revokeObjectURL(url))
+      timers.forEach((timer) => clearTimeout(timer))
     }
-  }, [])
+  }, [syncPendingNotes])
 
   const visibleCandidates = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
@@ -79,9 +138,20 @@ export default function CandidateNotes() {
   const updateNote = (candidateNumber: string, note: string) => {
     setNotes((current) => {
       const updated = { ...current, [candidateNumber]: note }
-      localStorage.setItem(CANDIDATE_NOTES_KEY, JSON.stringify(updated))
+      writeNotes(CANDIDATE_NOTES_KEY, updated)
       return updated
     })
+
+    const pending = { ...readPendingNotes(), [candidateNumber]: note }
+    writeNotes(PENDING_NOTES_KEY, pending)
+    setSaveStatus((current) => ({ ...current, [candidateNumber]: "pending" }))
+
+    const currentTimer = saveTimers.current.get(candidateNumber)
+    if (currentTimer) clearTimeout(currentTimer)
+    saveTimers.current.set(candidateNumber, setTimeout(() => {
+      saveTimers.current.delete(candidateNumber)
+      void syncNote(candidateNumber, note)
+    }, 700))
   }
 
   return (
@@ -91,7 +161,7 @@ export default function CandidateNotes() {
           <div>
             <Link to="/" className="mb-2 inline-block text-sm font-black text-[#5d861b]">← Accueil</Link>
             <h1 className="text-3xl font-black tracking-tight sm:text-5xl">Notes des candidats</h1>
-            <p className="mt-2 font-semibold text-[#64715f]">Les notes sont enregistrées automatiquement sur cet appareil.</p>
+            <p className="mt-2 font-semibold text-[#64715f]">Les notes et les photos sont synchronisées avec le serveur.</p>
           </div>
         </div>
 
@@ -118,26 +188,58 @@ export default function CandidateNotes() {
         ) : (
           <section className="space-y-5" aria-label="Liste des candidats">
             {visibleCandidates.map((candidate) => {
-              const photoUrl = candidate.firstPhotoUrl || localPhotos[candidate.candidateNumber]
+              const fallbackPhotoUrl = candidate.firstPhotoUrl || localPhotos[candidate.candidateNumber]
+              const photoUrls = candidate.photoUrls?.length
+                ? candidate.photoUrls
+                : fallbackPhotoUrl ? [fallbackPhotoUrl] : []
+              const status = saveStatus[candidate.candidateNumber]
               return (
                 <article key={candidate.candidateNumber} className="grid gap-5 rounded-[1.5rem] border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.10)] sm:grid-cols-[13rem_1fr] sm:p-5">
                   <div>
                     <div className="aspect-[4/3] overflow-hidden rounded-2xl bg-[#e8eee3]">
-                      {photoUrl ? (
-                        <img src={photoUrl} alt={`Première photo de ${candidate.candidateName}`} className="h-full w-full object-cover" />
+                      {photoUrls[0] ? (
+                        <img src={photoUrls[0]} alt={`Première photo de ${candidate.candidateName}`} className="h-full w-full object-cover" />
                       ) : (
                         <div className="grid h-full place-items-center px-4 text-center text-sm font-black text-[#7c8977]">Photo non disponible</div>
                       )}
                     </div>
+                    {photoUrls.length > 1 && (
+                      <div className="mt-2 grid grid-cols-2 gap-2">
+                        {photoUrls.slice(1).map((photoUrl, index) => (
+                          <img
+                            key={photoUrl}
+                            src={photoUrl}
+                            alt={`Photo ${index + 2} de ${candidate.candidateName}`}
+                            className="aspect-square w-full rounded-xl object-cover"
+                          />
+                        ))}
+                      </div>
+                    )}
                     <p className="mt-3 text-center text-4xl font-black leading-none text-[#4f7818]">#{candidate.candidateNumber}</p>
                     <p className="mt-2 text-center text-base font-extrabold">{candidate.candidateName}</p>
                   </div>
 
                   <label className="flex min-h-52 flex-col">
-                    <span className="mb-2 text-sm font-black uppercase tracking-wide text-[#64715f]">Notes</span>
+                    <span className="mb-2 flex items-center justify-between gap-3 text-sm font-black uppercase tracking-wide text-[#64715f]">
+                      <span>Notes</span>
+                      <span className="normal-case tracking-normal" aria-live="polite">
+                        {status === "saving" && "Enregistrement…"}
+                        {status === "saved" && "Enregistré"}
+                        {status === "pending" && "En attente de synchronisation"}
+                        {status === "error" && "Erreur — en attente d’une nouvelle tentative"}
+                      </span>
+                    </span>
                     <textarea
                       value={notes[candidate.candidateNumber] || ""}
+                      maxLength={10000}
                       onChange={(event) => updateNote(candidate.candidateNumber, event.target.value)}
+                      onBlur={() => {
+                        const timer = saveTimers.current.get(candidate.candidateNumber)
+                        if (timer) clearTimeout(timer)
+                        saveTimers.current.delete(candidate.candidateNumber)
+                        const note = notes[candidate.candidateNumber] || ""
+                        void syncNote(candidate.candidateNumber, note)
+                      }}
                       placeholder={`Écrire une note sur ${candidate.candidateName}…`}
                       className="min-h-44 flex-1 resize-y rounded-2xl border border-[#cfddc5] bg-[#fbfcfa] p-4 text-base font-semibold leading-relaxed outline-none transition focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/15"
                     />

@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
+import { SignInRequired, signInForSync } from "../../api/recruitmentSession"
 import { isNativeArchiveAvailable, listNativePackages, type NativePackageRecord } from "../../native/nativeArchive"
-import { syncNativeArchive } from "../../native/syncNativeArchive"
+import { getPendingInterviews } from "../../offline/interviewDb"
+import { warmInterviewQuestionsCache } from "../../offline/interviewQuestionsCache"
+import { syncRecruitment } from "../../offline/syncRecruitment"
 
 const statusLabels: Record<string, string> = {
   draft: "Brouillon",
@@ -15,6 +18,11 @@ export default function LocalArchives() {
   const [records, setRecords] = useState<NativePackageRecord[]>([])
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState("")
+  const [message, setMessage] = useState("")
+  const [online, setOnline] = useState(() => navigator.onLine)
+  const [showSignIn, setShowSignIn] = useState(false)
+  const [username, setUsername] = useState("")
+  const [password, setPassword] = useState("")
   const native = isNativeArchiveAvailable()
 
   const refresh = async () => {
@@ -27,15 +35,37 @@ export default function LocalArchives() {
     return () => window.clearTimeout(timer)
   }, [native])
 
-  const synchronize = async () => {
+  useEffect(() => {
+    const updateOnline = () => setOnline(navigator.onLine)
+    window.addEventListener("online", updateOnline)
+    window.addEventListener("offline", updateOnline)
+    return () => {
+      window.removeEventListener("online", updateOnline)
+      window.removeEventListener("offline", updateOnline)
+    }
+  }, [])
+
+  const synchronize = async (signIn = false) => {
     setSyncing(true)
     setError("")
+    setMessage("")
     try {
-      await syncNativeArchive()
-      await refresh()
-    } catch {
-      setError("La synchronisation n’a pas pu être terminée.")
+      if (signIn) {
+        await signInForSync(username.trim(), password)
+        setShowSignIn(false)
+        void warmInterviewQuestionsCache()
+      }
+      const pendingPhotos = await syncRecruitment()
+      const [archives, pendingInterviews] = await Promise.all([listNativePackages(), getPendingInterviews()])
+      setRecords(archives)
+      const hasPending = pendingPhotos > 0 || pendingInterviews.length > 0
+        || archives.some((record) => record.status !== "draft" && record.status !== "synced")
+      setMessage(hasPending ? "Des données restent en attente de synchronisation." : "Synchronisation terminée.")
+    } catch (cause) {
+      if (cause instanceof SignInRequired) setShowSignIn(true)
+      setError(cause instanceof Error ? cause.message : "La synchronisation n’a pas pu être terminée.")
     } finally {
+      if (signIn) setPassword("")
       setSyncing(false)
     }
   }
@@ -49,13 +79,41 @@ export default function LocalArchives() {
             <h1 className="text-3xl font-black sm:text-4xl">Archives locales</h1>
             <p className="mt-2 text-[#64715f]">Copies conservées sur cet appareil, indépendamment du serveur.</p>
           </div>
-          <button type="button" disabled={!native || syncing || !navigator.onLine} onClick={() => void synchronize()} className="rounded-xl bg-[#5d861b] px-5 py-3 font-black text-white disabled:opacity-45">
-            {syncing ? "Synchronisation…" : "Synchroniser maintenant"}
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" disabled={syncing || !online} onClick={() => void synchronize()} className="rounded-xl bg-[#5d861b] px-5 py-3 font-black text-white disabled:opacity-45">
+              {syncing ? "Synchronisation…" : "Synchroniser maintenant"}
+            </button>
+            <button type="button" disabled={syncing || !online} onClick={() => setShowSignIn((current) => !current)} className="rounded-xl border border-[#dfe8d8] bg-white px-5 py-3 font-bold disabled:opacity-45">
+              Se connecter pour synchroniser
+            </button>
+          </div>
         </div>
 
+        {!online && <p className="mt-4 text-sm font-semibold">La synchronisation sera disponible une fois en ligne.</p>}
+        {showSignIn && (
+          <form
+            className="mt-6 grid max-w-md gap-3 rounded-2xl border border-[#dfe8d8] bg-white p-5"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void synchronize(true)
+            }}
+          >
+            <label className="grid gap-1 font-semibold">
+              Nom d’utilisateur du portail
+              <input className="rounded-lg border border-[#dfe8d8] px-3 py-2" autoComplete="username" required value={username} onChange={(event) => setUsername(event.target.value)} />
+            </label>
+            <label className="grid gap-1 font-semibold">
+              Mot de passe
+              <input className="rounded-lg border border-[#dfe8d8] px-3 py-2" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+            </label>
+            <button disabled={syncing || !online} className="rounded-xl bg-[#5d861b] px-5 py-3 font-bold text-white disabled:opacity-45">
+              Se connecter et synchroniser
+            </button>
+          </form>
+        )}
         {!native && <p className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 font-semibold text-amber-900">Les archives natives seront disponibles dans l’application Android.</p>}
-        {error && <p className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 font-semibold text-red-800">{error}</p>}
+        {error && <p role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 font-semibold text-red-800">{error}</p>}
+        {message && <p role="status" className="mt-4 font-semibold">{message}</p>}
 
         <div className="mt-7 space-y-3">
           {native && records.length === 0 && <p className="rounded-2xl bg-white p-6 text-center font-semibold text-[#64715f]">Aucune archive locale pour le moment.</p>}

@@ -1,4 +1,5 @@
 import { ApiError, createInterview } from "../api/candidateInterviews"
+import { SignInRequired } from "../api/recruitmentSession"
 import {
   getPendingInterviews,
   markPendingInterviewAttempt,
@@ -44,6 +45,10 @@ async function runSync(): Promise<SyncResult> {
       await removePendingInterview(interview.clientSubmissionId)
       synced += 1
     } catch (error) {
+      if (error instanceof SignInRequired) {
+        await updateNativePackageStatus(interview.clientSubmissionId, "pending")
+        throw error
+      }
       const message = error instanceof Error ? error.message : "Synchronization failed."
       await updateNativePackageStatus(interview.clientSubmissionId, "failed", { error: message })
       await markPendingInterviewAttempt(interview, message)

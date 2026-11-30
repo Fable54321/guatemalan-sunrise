@@ -1,6 +1,7 @@
 import { Directory, Filesystem } from "@capacitor/filesystem"
 import { createInterview, type AnswerValue, type CandidateDetails, type PracticalTaskAnswers } from "../api/candidateInterviews"
 import { uploadCandidatePhotos } from "../api/candidatePhotos"
+import { SignInRequired } from "../api/recruitmentSession"
 import { isNativeArchiveAvailable, listNativePackages, updateNativePackageStatus } from "./nativeArchive"
 
 type InterviewPayload = {
@@ -24,12 +25,16 @@ function base64ToBlob(data: string, contentType = "image/jpeg") {
   return new Blob([bytes], { type: contentType })
 }
 
-export async function syncNativeArchive() {
+export async function syncNativeArchive(queuedIds: Set<string>) {
   if (!isNativeArchiveAvailable() || !navigator.onLine) return
 
   const packages = (await listNativePackages())
-    .filter((record) => record.status === "pending" || record.status === "failed")
-    .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+    .filter((record) => !queuedIds.has(record.id)
+      && (record.status === "pending" || record.status === "failed" || record.status === "syncing"))
+    .sort((left, right) => {
+      if (left.kind !== right.kind) return left.kind === "interview" ? -1 : 1
+      return left.createdAt.localeCompare(right.createdAt)
+    })
 
   for (const record of packages) {
     try {
@@ -63,6 +68,10 @@ export async function syncNativeArchive() {
       })
       await updateNativePackageStatus(record.id, "synced")
     } catch (error) {
+      if (error instanceof SignInRequired) {
+        await updateNativePackageStatus(record.id, "pending")
+        throw error
+      }
       await updateNativePackageStatus(record.id, "failed", {
         error: error instanceof Error ? error.message : "Synchronization failed",
       })

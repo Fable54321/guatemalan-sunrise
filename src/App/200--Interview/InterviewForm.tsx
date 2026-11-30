@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import {
-  ApiError,
-  createInterview,
   type AnswerValue,
   type InterviewSection,
   type InterviewQuestion,
@@ -11,20 +9,19 @@ import {
 } from "../../api/candidateInterviews"
 import {
   clearInterviewDraft,
-  getCachedInterviewFormDefinition,
   getInterviewDraft,
   getPendingInterviews,
   queueInterview,
   saveInterviewDraft,
+  subscribeToPendingInterviews,
 } from "../../offline/interviewDb"
-import { refreshInterviewQuestionsCache } from "../../offline/interviewQuestionsCache"
-import { syncPendingInterviews } from "../../offline/syncPendingInterviews"
+import { getLocalInterviewFormDefinition } from "../../offline/interviewQuestionsCache"
+import { syncRecruitment } from "../../offline/syncRecruitment"
 import {
   archiveInterview,
   archiveInterviewDraft,
   deleteNativeInterviewDraft,
   getNativeInterviewDraft,
-  updateNativePackageStatus,
 } from "../../native/nativeArchive"
 
 const sectionLabels: Record<string, { title: string; eyebrow: string }> = {
@@ -345,52 +342,21 @@ export default function InterviewForm() {
   const [submitting, setSubmitting] = useState(false)
   const [pageError, setPageError] = useState("")
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
-  const [completionStatus, setCompletionStatus] = useState<"saved" | "queued" | null>(null)
+  const [savedLocally, setSavedLocally] = useState(false)
   const [draftReady, setDraftReady] = useState(false)
   const [isOnline, setIsOnline] = useState(() => navigator.onLine)
-  const [usingCachedQuestions, setUsingCachedQuestions] = useState(false)
   const [pendingCount, setPendingCount] = useState(0)
 
   useEffect(() => {
     let active = true
 
-    const loadQuestions = async () => {
-      try {
-        const definition = await refreshInterviewQuestionsCache()
-        if (!active) return
-        setConfiguredSections(definition.sections)
-        setQuestions(definition.questions)
-        setPracticalTasks(definition.practical_tasks)
-        setUsingCachedQuestions(false)
-        setPageError("")
-      } catch (error) {
-        if (!active) return
-
-        const cachedDefinition = await getCachedInterviewFormDefinition().catch(() => null)
-        if (!active) return
-
-        if (cachedDefinition?.sections.length) {
-          setConfiguredSections(cachedDefinition.sections)
-          setQuestions(cachedDefinition.questions)
-          setPracticalTasks(cachedDefinition.practical_tasks)
-          setUsingCachedQuestions(true)
-          setPageError("")
-          return
-        }
-
-        setPageError(
-          error instanceof ApiError && error.status === 401
-            ? "Votre session a expiré. Veuillez vous reconnecter au portail."
-            : error instanceof Error
-              ? error.message
-              : "Impossible de charger le formulaire.",
-        )
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-
-    void loadQuestions()
+    void getLocalInterviewFormDefinition().then((definition) => {
+      if (!active) return
+      setConfiguredSections(definition.sections)
+      setQuestions(definition.questions)
+      setPracticalTasks(definition.practical_tasks)
+      setLoading(false)
+    })
 
     return () => {
       active = false
@@ -425,7 +391,7 @@ export default function InterviewForm() {
   }, [])
 
   useEffect(() => {
-    if (!draftReady || completionStatus) return
+    if (!draftReady || savedLocally || submitting) return
 
     const saveTimer = window.setTimeout(() => {
       const candidate = {
@@ -460,7 +426,8 @@ export default function InterviewForm() {
   }, [
     answers,
     candidateNumber,
-    completionStatus,
+    savedLocally,
+    submitting,
     draftReady,
     firstName,
     generalInformationComment,
@@ -479,24 +446,17 @@ export default function InterviewForm() {
       if (active) setPendingCount(pending.length)
     }
 
-    const sync = async () => {
-      if (!navigator.onLine) return
-      await syncPendingInterviews().catch(() => undefined)
-      await refreshPendingCount()
-    }
-
-    const handleOnline = () => {
-      setIsOnline(true)
-      void sync()
-    }
+    const handleOnline = () => setIsOnline(true)
     const handleOffline = () => setIsOnline(false)
 
     window.addEventListener("online", handleOnline)
     window.addEventListener("offline", handleOffline)
-    void refreshPendingCount().then(sync)
+    void refreshPendingCount()
+    const unsubscribe = subscribeToPendingInterviews(refreshPendingCount)
 
     return () => {
       active = false
+      unsubscribe()
       window.removeEventListener("online", handleOnline)
       window.removeEventListener("offline", handleOffline)
     }
@@ -541,45 +501,51 @@ export default function InterviewForm() {
   const totalSteps = sections.length + 1
  
 
-  const validateCurrentStep = () => {
+  const validateInterview = () => {
     const errors: Record<string, string> = {}
-
-    if (step === 0) {
-      if (!candidateNumber.trim()) {
-        errors.candidate_number = "Entrez le numéro du candidat."
-      }
-      if (!firstName.trim()) {
-        errors.first_name = "Entrez le prénom du candidat."
-      }
-      if (!lastName.trim()) {
-        errors.last_name = "Entrez le nom de famille du candidat."
-      }
-      if (!phoneNumber1.trim()) {
-        errors.phone_number_1 = "Entrez le numéro de téléphone principal."
-      } else if (!isValidPhone(phoneNumber1)) {
-        errors.phone_number_1 = "Entrez un numéro de téléphone valide."
-      }
-      if (phoneNumber2.trim() && !isValidPhone(phoneNumber2)) {
-        errors.phone_number_2 = "Entrez un numéro de téléphone valide."
-      }
+    if (!candidateNumber.trim()) {
+      errors.candidate_number = "Entrez le numéro du candidat."
     }
+    if (!firstName.trim()) {
+      errors.first_name = "Entrez le prénom du candidat."
+    }
+    if (!lastName.trim()) {
+      errors.last_name = "Entrez le nom de famille du candidat."
+    }
+    if (!phoneNumber1.trim()) {
+      errors.phone_number_1 = "Entrez le numéro de téléphone principal."
+    } else if (!isValidPhone(phoneNumber1)) {
+      errors.phone_number_1 = "Entrez un numéro de téléphone valide."
+    }
+    if (phoneNumber2.trim() && !isValidPhone(phoneNumber2)) {
+      errors.phone_number_2 = "Entrez un numéro de téléphone valide."
+    }
+    let firstInvalidStep = Object.keys(errors).length ? 0 : totalSteps
 
-    visibleCurrentQuestions.forEach((question) => {
+    questions.forEach((question) => {
+      if (question.id === otherJobDependency?.detailId && !otherJobSelected) return
       const isRequired = question.is_required
-        || (question.id === otherJobDependency?.detailId && otherJobSelected)
+        || question.id === otherJobDependency?.detailId
       if (isRequired && isEmpty(answers[question.id])) {
         errors[String(question.id)] = "Cette réponse est requise."
+        firstInvalidStep = Math.min(firstInvalidStep, sections.findIndex((section) => section.id === question.section_id) + 1)
       }
     })
 
-    currentPracticalTasks.forEach((task) => {
+    practicalTasks.forEach((task) => {
       const value = practicalTaskAnswers[task.id]
       if (value !== undefined && (!Number.isInteger(value) || value < 1 || value > 5)) {
         errors[task.id] = "La note doit être comprise entre 1 et 5."
+        firstInvalidStep = Math.min(firstInvalidStep, sections.findIndex((section) => section.id === task.section_id) + 1)
       }
     })
 
-    setFieldErrors((current) => ({ ...current, ...errors }))
+    setFieldErrors(errors)
+    if (firstInvalidStep < totalSteps) {
+      setStep(firstInvalidStep)
+      setPageError("Vérifiez les champs signalés avant de terminer l’entrevue.")
+      window.scrollTo({ top: 0, behavior: "smooth" })
+    }
     return Object.keys(errors).length === 0
   }
 
@@ -593,7 +559,7 @@ export default function InterviewForm() {
 
   const submitInterview = async () => {
     setPageError("")
-    if (!validateCurrentStep()) return
+    if (!validateInterview()) return
 
     const candidate = {
       candidateNumber: candidateNumber.trim(),
@@ -607,6 +573,7 @@ export default function InterviewForm() {
     if (otherJobDependency && !otherJobSelected) {
       delete submittedAnswers[otherJobDependency.detailId]
     }
+    setSubmitting(true)
     try {
       await archiveInterview({
         id: clientSubmissionId,
@@ -615,11 +582,6 @@ export default function InterviewForm() {
         practicalTaskAnswers,
         generalInformationComment,
       })
-    } catch {
-      setPageError("Impossible d’enregistrer une copie locale durable. L’entrevue n’a pas été envoyée.")
-      return
-    }
-    const saveForLater = async () => {
       await queueInterview({
         clientSubmissionId,
         candidate,
@@ -629,44 +591,11 @@ export default function InterviewForm() {
         createdAt: new Date().toISOString(),
         attempts: 0,
       })
-      await clearInterviewDraft()
-      await deleteNativeInterviewDraft()
-      setPendingCount((current) => current + 1)
-      setCompletionStatus("queued")
-    }
-
-    setSubmitting(true)
-    try {
-      if (!navigator.onLine) {
-        await saveForLater()
-        return
-      }
-
-      const result = await createInterview(
-        candidate,
-        submittedAnswers,
-        practicalTaskAnswers,
-        clientSubmissionId,
-        generalInformationComment,
-      )
-      await updateNativePackageStatus(clientSubmissionId, "synced", {
-        serverId: result.interview.id,
-      })
-      await clearInterviewDraft()
-      await deleteNativeInterviewDraft()
-      setCompletionStatus("saved")
-    } catch (error) {
-      if (error instanceof ApiError) {
-        await updateNativePackageStatus(clientSubmissionId, "failed", { error: error.message })
-        setFieldErrors((current) => ({ ...current, ...error.fieldErrors }))
-        setPageError(error.message)
-      } else {
-        try {
-          await saveForLater()
-        } catch {
-          setPageError("Impossible d'enregistrer l'entrevue hors ligne. Réessayez.")
-        }
-      }
+      await Promise.allSettled([clearInterviewDraft(), deleteNativeInterviewDraft()])
+      setSavedLocally(true)
+      if (navigator.onLine) void syncRecruitment().catch(() => undefined)
+    } catch {
+      setPageError("Impossible d’enregistrer l’entrevue sur cet appareil. Réessayez.")
     } finally {
       setSubmitting(false)
     }
@@ -715,7 +644,7 @@ export default function InterviewForm() {
     })
   }
 
-  if (completionStatus !== null) {
+  if (savedLocally) {
     return (
       <main className="grid min-h-screen place-items-center bg-[#f3f6ef] px-5 py-12">
         <section className="w-full max-w-xl rounded-4xl border border-[#dce7d3] bg-white p-8 text-center shadow-[0_24px_70px_rgba(43,70,28,0.10)] sm:p-12">
@@ -725,17 +654,13 @@ export default function InterviewForm() {
             </svg>
           </div>
           <p className="mb-2 text-xs font-extrabold uppercase tracking-[0.18em] text-[#668f20]">
-            {completionStatus === "saved" ? "Entrevue enregistrée" : "Entrevue sauvegardée hors ligne"}
+            Entrevue sauvegardée sur cet appareil
           </p>
           <h1 className="text-3xl font-black tracking-[-0.03em] text-[#24351e]">
-            {completionStatus === "saved" ? "Merci, c’est terminé." : "Le formulaire est en sécurité."}
+            Merci, c’est terminé.
           </h1>
           <p className="mx-auto mt-4 max-w-sm leading-7 text-[#687565]">
-            {completionStatus === "saved" ? (
-              <>Les réponses de <strong className="text-[#35482e]">{firstName} {lastName}</strong> ({candidateNumber}) ont bien été sauvegardées.</>
-            ) : (
-              <>Les réponses de <strong className="text-[#35482e]">{firstName} {lastName}</strong> seront envoyées automatiquement dès que la connexion reviendra.</>
-            )}
+            Les réponses de <strong className="text-[#35482e]">{firstName} {lastName}</strong> seront envoyées lorsque le réseau et une session de synchronisation seront disponibles.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
             <button
@@ -748,9 +673,10 @@ export default function InterviewForm() {
                 setLastName("")
                 setPhoneNumber1("")
                 setPhoneNumber2("")
+                setGeneralInformationComment("")
                 setStep(0)
                 setFieldErrors({})
-                setCompletionStatus(null)
+                setSavedLocally(false)
               }}
               className="rounded-xl bg-[#4f7818] px-6 py-3 text-sm font-extrabold text-white transition hover:bg-[#416414]"
             >
@@ -758,6 +684,9 @@ export default function InterviewForm() {
             </button>
             <Link to="/" className="rounded-xl border border-[#d7e1d0] px-6 py-3 text-sm font-bold text-[#53634e] hover:bg-[#f7faf5]">
               Retour à l’accueil
+            </Link>
+            <Link to="/local-archives" className="rounded-xl border border-[#d7e1d0] px-6 py-3 text-sm font-bold text-[#53634e]">
+              Synchronisation
             </Link>
           </div>
         </section>
@@ -770,11 +699,11 @@ export default function InterviewForm() {
    
 
       <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-12">
-        {(!isOnline || usingCachedQuestions || pendingCount > 0) && (
+        {(!isOnline || pendingCount > 0) && (
           <div className="mb-5 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
             <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" />
             <p>
-              {!isOnline || usingCachedQuestions
+              {!isOnline
                 ? "Mode hors ligne : le formulaire sera sauvegardé sur cet appareil."
                 : `${pendingCount} entrevue${pendingCount > 1 ? "s" : ""} en attente de synchronisation.`}
             </p>
