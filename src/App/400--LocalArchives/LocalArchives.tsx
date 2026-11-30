@@ -165,10 +165,15 @@ export default function LocalArchives() {
                 </button>
                 {repairId === entry.clientSubmissionId && (
                   <>
-                    <CandidatePicker online={online} onSelect={setSelectedCandidate} />
+                    <CandidatePicker
+                      online={online}
+                      selectedName={selectedCandidate ? `${selectedCandidate.name} ${selectedCandidate.surname}` : undefined}
+                      onSelect={setSelectedCandidate}
+                      onClear={() => setSelectedCandidate(undefined)}
+                    />
                     {selectedCandidate && (
                       <button type="button" disabled={syncing} className="mt-3 rounded-lg bg-[#5d861b] px-4 py-2 font-bold text-white disabled:opacity-50" onClick={() => void saveCandidateLink(entry, selectedCandidate)}>
-                        Associer à {selectedCandidate.name} {selectedCandidate.surname}
+                        Confirmer l’association
                       </button>
                     )}
                   </>

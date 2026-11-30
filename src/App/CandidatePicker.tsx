@@ -9,10 +9,14 @@ const normalize = (text: string) =>
 
 export default function CandidatePicker({
   online,
+  selectedName,
   onSelect,
+  onClear,
 }: {
   online: boolean
+  selectedName?: string
   onSelect: (candidate: RosterCandidate) => void
+  onClear: () => void
 }) {
   const [candidates, setCandidates] = useState<RosterCandidate[]>([])
   const [query, setQuery] = useState("")
@@ -28,6 +32,8 @@ export default function CandidatePicker({
   const listId = `${inputId}-options`
   const dropdownRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const clearButtonRef = useRef<HTMLButtonElement>(null)
+  const restoreKeyboardFocus = useRef(false)
 
   useEffect(() => {
     let active = true
@@ -68,6 +74,13 @@ export default function CandidatePicker({
     }
   }, [open, highlightedId, listId])
 
+  useEffect(() => {
+    if (!restoreKeyboardFocus.current) return
+    restoreKeyboardFocus.current = false
+    const element = selectedName ? clearButtonRef.current : inputRef.current
+    element?.focus()
+  }, [selectedName])
+
   async function downloadAfterSignIn() {
     if (!online || signingIn || !username.trim() || !password) return
     setSigningIn(true)
@@ -98,6 +111,31 @@ export default function CandidatePicker({
     setHighlightedId(undefined)
     setQuery("")
     onSelect(candidate)
+  }
+
+  if (selectedName) {
+    return (
+      <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#bfd49f] bg-[#eaf4db] px-4 py-3.5 sm:px-5">
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-[#486718]">Candidat sélectionné</p>
+          <p className="mt-1 text-xl font-black leading-tight break-words text-[#24351e] sm:text-2xl">{selectedName}</p>
+        </div>
+        <button
+          ref={clearButtonRef}
+          type="button"
+          aria-label="Annuler la sélection du candidat"
+          onClick={(event) => {
+            restoreKeyboardFocus.current = event.detail === 0
+            onClear()
+          }}
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[#bfd49f] bg-white text-[#486718] hover:bg-[#f5f9ef] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#668f20]"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+    )
   }
 
   return (
@@ -142,7 +180,10 @@ export default function CandidatePicker({
               if (event.key === "Enter") {
                 event.preventDefault()
                 const candidate = matches[highlightedIndex] ?? (matches.length === 1 ? matches[0] : undefined)
-                if (listOpen && candidate) selectCandidate(candidate)
+                if (listOpen && candidate) {
+                  restoreKeyboardFocus.current = true
+                  selectCandidate(candidate)
+                }
               }
               if (event.key === "Escape" && listOpen) {
                 event.preventDefault()

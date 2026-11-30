@@ -629,7 +629,6 @@ export default function InterviewForm() {
     value: string,
     setter: (value: string) => void,
   ) => {
-    if (field === "first_name" || field === "last_name") setCandidateId(undefined)
     setter(value)
     setFieldErrors((current) => {
       const next = { ...current }
@@ -644,6 +643,15 @@ export default function InterviewForm() {
     setLastName(candidate.surname)
     setPhoneNumber1(candidate.phone_number_1 ?? "")
     setPhoneNumber2(candidate.phone_number_2 ?? "")
+    setFieldErrors({})
+  }
+
+  const clearCandidateSelection = () => {
+    setCandidateId(undefined)
+    setFirstName("")
+    setLastName("")
+    setPhoneNumber1("")
+    setPhoneNumber2("")
     setFieldErrors({})
   }
 
@@ -755,31 +763,39 @@ export default function InterviewForm() {
 
                 <div className="grid gap-5 sm:grid-cols-2">
                   <div className="sm:col-span-2">
-                    <CandidatePicker online={isOnline} onSelect={selectCandidate} />
-                    {candidateId && <p className="mt-2 text-sm font-semibold text-[#486718]">Candidat sélectionné · {firstName} {lastName}</p>}
+                    <CandidatePicker
+                      online={isOnline}
+                      selectedName={candidateId !== undefined ? `${firstName} ${lastName}`.trim() : undefined}
+                      onSelect={selectCandidate}
+                      onClear={clearCandidateSelection}
+                    />
                   </div>
-                  <CandidateInput
-                    id="candidate-first-name"
-                    label="Prénom"
-                    value={firstName}
-                    error={fieldErrors.first_name}
-                    onChange={(value) => updateCandidateField("first_name", value, setFirstName)}
-                    required
-                    autoComplete="given-name"
-                    placeholder="Prénom du candidat"
-                    maxLength={100}
-                  />
-                  <CandidateInput
-                    id="candidate-last-name"
-                    label="Nom de famille"
-                    value={lastName}
-                    error={fieldErrors.last_name}
-                    onChange={(value) => updateCandidateField("last_name", value, setLastName)}
-                    required
-                    autoComplete="family-name"
-                    placeholder="Nom du candidat"
-                    maxLength={100}
-                  />
+                  {candidateId === undefined && (
+                    <>
+                      <CandidateInput
+                        id="candidate-first-name"
+                        label="Prénom"
+                        value={firstName}
+                        error={fieldErrors.first_name}
+                        onChange={(value) => updateCandidateField("first_name", value, setFirstName)}
+                        required
+                        autoComplete="given-name"
+                        placeholder="Prénom du candidat"
+                        maxLength={100}
+                      />
+                      <CandidateInput
+                        id="candidate-last-name"
+                        label="Nom de famille"
+                        value={lastName}
+                        error={fieldErrors.last_name}
+                        onChange={(value) => updateCandidateField("last_name", value, setLastName)}
+                        required
+                        autoComplete="family-name"
+                        placeholder="Nom du candidat"
+                        maxLength={100}
+                      />
+                    </>
+                  )}
                   <CandidateInput
                     id="candidate-phone-1"
                     label="Téléphone 1"

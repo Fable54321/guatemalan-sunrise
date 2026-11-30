@@ -198,12 +198,21 @@ export default function CandidatePhotos() {
         <section className="rounded-3xl border border-[#dfe8d8] bg-white p-5 shadow-[0_18px_50px_rgba(43,70,28,0.08)] sm:p-8">
           <div className="grid gap-5 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <CandidatePicker online={online} onSelect={(candidate) => {
-                setSelectedCandidate(candidate)
-                const pending = pendingUploads.find((upload) => upload.assignNumber && upload.candidateId === candidate.id)
-                setCandidateNumber(candidate.candidate_number ?? pending?.candidateNumber ?? "")
-                setCandidateName(`${candidate.name.trim()} ${candidate.surname.trim()}`)
-              }} />
+              <CandidatePicker
+                online={online}
+                selectedName={selectedCandidate ? candidateName : undefined}
+                onSelect={(candidate) => {
+                  setSelectedCandidate(candidate)
+                  const pending = pendingUploads.find((upload) => upload.assignNumber && upload.candidateId === candidate.id)
+                  setCandidateNumber(candidate.candidate_number ?? pending?.candidateNumber ?? "")
+                  setCandidateName(`${candidate.name.trim()} ${candidate.surname.trim()}`)
+                }}
+                onClear={() => {
+                  setSelectedCandidate(undefined)
+                  setCandidateNumber("")
+                  setCandidateName("")
+                }}
+              />
             </div>
             <label className="font-bold">
               Numéro du candidat
@@ -218,20 +227,18 @@ export default function CandidatePhotos() {
                 className="mt-2 w-full rounded-xl border border-[#d9e3d2] bg-[#fbfcfa] px-4 py-4 text-lg outline-none focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
               />
             </label>
-            <label className="font-bold">
-              Nom du candidat
-              <input
-                value={candidateName}
-                onChange={(event) => {
-                  if (selectedCandidate?.candidate_number) setCandidateNumber("")
-                  setSelectedCandidate(undefined)
-                  setCandidateName(event.target.value)
-                }}
-                autoComplete="off"
-                placeholder="Saisir un nom"
-                className="mt-2 w-full rounded-xl border border-[#d9e3d2] bg-[#fbfcfa] px-4 py-4 text-lg outline-none focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
-              />
-            </label>
+            {!selectedCandidate && (
+              <label className="font-bold">
+                Nom du candidat
+                <input
+                  value={candidateName}
+                  onChange={(event) => setCandidateName(event.target.value)}
+                  autoComplete="off"
+                  placeholder="Saisir un nom"
+                  className="mt-2 w-full rounded-xl border border-[#d9e3d2] bg-[#fbfcfa] px-4 py-4 text-lg outline-none focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
+                />
+              </label>
+            )}
           </div>
 
           <div className="mt-8">
