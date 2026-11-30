@@ -1,5 +1,5 @@
 import { Directory, Filesystem } from "@capacitor/filesystem"
-import { createInterview, type AnswerValue, type CandidateDetails, type PracticalTaskAnswers } from "../api/candidateInterviews"
+import { createInterview, needsCandidateLink, type AnswerValue, type CandidateDetails, type PracticalTaskAnswers } from "../api/candidateInterviews"
 import { uploadCandidatePhotos } from "../api/candidatePhotos"
 import { SignInRequired } from "../api/recruitmentSession"
 import { isNativeArchiveAvailable, listNativePackages, updateNativePackageStatus } from "./nativeArchive"
@@ -31,6 +31,7 @@ export async function syncNativeArchive(queuedIds: Set<string>) {
 
   const packages = (await listNativePackages())
     .filter((record) => !queuedIds.has(record.id)
+      && !(record.kind === "interview" && needsCandidateLink(record.lastError))
       && (record.status === "pending" || record.status === "failed" || record.status === "syncing"))
     .sort((left, right) => {
       if (left.kind !== right.kind) return left.kind === "interview" ? -1 : 1

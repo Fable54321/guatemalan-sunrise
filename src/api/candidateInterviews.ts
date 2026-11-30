@@ -65,6 +65,10 @@ export class ApiError extends Error {
   }
 }
 
+export function needsCandidateLink(error: string | null | undefined) {
+  return error?.startsWith("Candidat introuvable ou ambigu") ?? false
+}
+
 async function parseResponse<T>(response: Response): Promise<T> {
   const payload = (await response.json().catch(() => ({}))) as T & ApiErrorPayload
 

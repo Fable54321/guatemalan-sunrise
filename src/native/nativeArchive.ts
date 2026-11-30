@@ -160,6 +160,21 @@ export async function archiveInterview(input: {
   await writeRecoveryManifest(`${directory}/interview.json`, { ...record, payload })
 }
 
+export async function updateArchivedInterviewCandidate(record: NativePackageRecord, candidate: CandidateDetails) {
+  const payload = { ...JSON.parse(record.payloadJson) as object, candidate }
+  const updated: NativePackageRecord = {
+    ...record,
+    candidateName: `${candidate.firstName} ${candidate.lastName}`,
+    status: "pending",
+    payloadJson: JSON.stringify(payload),
+    updatedAt: new Date().toISOString(),
+    lastError: null,
+  }
+  const directory = packageDirectory(record.createdAt, record.candidateNumber, record.id)
+  await writeRecoveryManifest(`${directory}/interview.json`, { ...updated, payload })
+  await upsertPackage(updated)
+}
+
 export async function archiveInterviewDraft(input: {
   candidate: CandidateDetails
   answers: Record<number, AnswerValue>

@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
+import CandidatePicker from "../CandidatePicker"
+import type { RosterCandidate } from "../../api/candidateRoster"
 import { SignInRequired, signInForSync } from "../../api/recruitmentSession"
 import { isNativeArchiveAvailable, listNativePackages, type NativePackageRecord } from "../../native/nativeArchive"
-import { getPendingInterviews } from "../../offline/interviewDb"
+import { getPendingInterviews, subscribeToPendingInterviews, type PendingInterview } from "../../offline/interviewDb"
 import { refreshCandidateRoster } from "../../offline/candidateRosterCache"
 import { warmInterviewQuestionsCache } from "../../offline/interviewQuestionsCache"
 import { syncRecruitment } from "../../offline/syncRecruitment"
+import { findInterviewsNeedingCandidate, repairInterviewCandidate } from "../../offline/repairInterviewCandidate"
 
 const statusLabels: Record<string, string> = {
   draft: "Brouillon",
@@ -17,6 +20,7 @@ const statusLabels: Record<string, string> = {
 
 export default function LocalArchives() {
   const [records, setRecords] = useState<NativePackageRecord[]>([])
+  const [pending, setPending] = useState<PendingInterview[]>([])
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
@@ -24,17 +28,22 @@ export default function LocalArchives() {
   const [showSignIn, setShowSignIn] = useState(false)
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
+  const [repairId, setRepairId] = useState<string>()
+  const [selectedCandidate, setSelectedCandidate] = useState<RosterCandidate>()
   const native = isNativeArchiveAvailable()
 
   const refresh = async () => {
-    setRecords(await listNativePackages())
+    const [archives, interviews] = await Promise.all([listNativePackages(), getPendingInterviews()])
+    setRecords(archives)
+    setPending(interviews)
+    return { archives, interviews }
   }
 
   useEffect(() => {
-    if (!native) return
-    const timer = window.setTimeout(() => void refresh().catch(() => setError("Impossible de lire les archives locales.")), 0)
-    return () => window.clearTimeout(timer)
-  }, [native])
+    const refreshArchives = () => void refresh().catch(() => setError("Impossible de lire les archives locales."))
+    refreshArchives()
+    return subscribeToPendingInterviews(refreshArchives)
+  }, [])
 
   useEffect(() => {
     const updateOnline = () => setOnline(navigator.onLine)
@@ -60,9 +69,8 @@ export default function LocalArchives() {
         syncRecruitment(),
         refreshCandidateRoster(),
       ])
-      const [archives, pendingInterviews] = await Promise.all([listNativePackages(), getPendingInterviews()])
-      setRecords(archives)
-      const hasPending = pendingPhotos > 0 || pendingInterviews.length > 0
+      const { archives, interviews } = await refresh()
+      const hasPending = pendingPhotos > 0 || interviews.length > 0
         || archives.some((record) => record.status !== "draft" && record.status !== "synced")
       setMessage(hasPending ? "Des données restent en attente de synchronisation." : "Synchronisation terminée.")
     } catch (cause) {
@@ -70,6 +78,29 @@ export default function LocalArchives() {
       setError(cause instanceof Error ? cause.message : "La synchronisation n’a pas pu être terminée.")
     } finally {
       if (signIn) setPassword("")
+      setSyncing(false)
+    }
+  }
+
+  const repairs = findInterviewsNeedingCandidate(pending, records)
+
+  async function saveCandidateLink(interview: PendingInterview, selection: RosterCandidate) {
+    setSyncing(true)
+    setError("")
+    setMessage("")
+    try {
+      await repairInterviewCandidate(
+        interview,
+        selection,
+        records.find((record) => record.id === interview.clientSubmissionId),
+      )
+      setRepairId(undefined)
+      setSelectedCandidate(undefined)
+      await refresh()
+      setMessage("Candidat associé. L’entrevue est prête à être synchronisée.")
+    } catch {
+      setError("Impossible d’enregistrer le candidat associé à cette entrevue.")
+    } finally {
       setSyncing(false)
     }
   }
@@ -118,6 +149,34 @@ export default function LocalArchives() {
         {!native && <p className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 font-semibold text-amber-900">Les archives natives seront disponibles dans l’application Android.</p>}
         {error && <p role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 font-semibold text-red-800">{error}</p>}
         {message && <p role="status" className="mt-4 font-semibold">{message}</p>}
+
+        {repairs.length > 0 && (
+          <section className="mt-7 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+            <h2 className="text-lg font-black">Entrevues à associer à un candidat</h2>
+            <p className="mt-1 text-sm">Sélectionnez le candidat dans la liste pour envoyer l’entrevue enregistrée.</p>
+            {repairs.map((entry) => (
+              <div key={entry.clientSubmissionId} className="mt-4 rounded-xl bg-white p-4">
+                <p className="font-bold">{entry.candidate.firstName} {entry.candidate.lastName} · #{entry.candidate.candidateNumber}</p>
+                <button type="button" disabled={syncing} className="my-2 text-sm font-bold text-[#486718] underline" onClick={() => {
+                  setRepairId(repairId === entry.clientSubmissionId ? undefined : entry.clientSubmissionId)
+                  setSelectedCandidate(undefined)
+                }}>
+                  {repairId === entry.clientSubmissionId ? "Annuler" : "Associer un candidat"}
+                </button>
+                {repairId === entry.clientSubmissionId && (
+                  <>
+                    <CandidatePicker online={online} onSelect={setSelectedCandidate} />
+                    {selectedCandidate && (
+                      <button type="button" disabled={syncing} className="mt-3 rounded-lg bg-[#5d861b] px-4 py-2 font-bold text-white disabled:opacity-50" onClick={() => void saveCandidateLink(entry, selectedCandidate)}>
+                        Associer à {selectedCandidate.name} {selectedCandidate.surname} (#{selectedCandidate.id})
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            ))}
+          </section>
+        )}
 
         <div className="mt-7 space-y-3">
           {native && records.length === 0 && <p className="rounded-2xl bg-white p-6 text-center font-semibold text-[#64715f]">Aucune archive locale pour le moment.</p>}

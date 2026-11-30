@@ -2,6 +2,7 @@ import type { CandidatePhotoUpload } from "../api/candidatePhotos"
 
 const DATABASE_NAME = "vegibec-candidate-photos"
 const STORE_NAME = "pendingPhotoUploads"
+const photoQueueChanged = new EventTarget()
 
 export type PendingCandidatePhotos = CandidatePhotoUpload & {
   createdAt: string
@@ -41,6 +42,7 @@ export async function queueCandidatePhotos(upload: PendingCandidatePhotos) {
   transaction.objectStore(STORE_NAME).put(upload)
   await transactionComplete(transaction)
   database.close()
+  photoQueueChanged.dispatchEvent(new Event("change"))
 }
 
 export async function getPendingCandidatePhotos() {
@@ -58,4 +60,10 @@ export async function removePendingCandidatePhotos(id: string) {
   transaction.objectStore(STORE_NAME).delete(id)
   await transactionComplete(transaction)
   database.close()
+  photoQueueChanged.dispatchEvent(new Event("change"))
+}
+
+export function subscribeToPendingCandidatePhotos(listener: () => void) {
+  photoQueueChanged.addEventListener("change", listener)
+  return () => photoQueueChanged.removeEventListener("change", listener)
 }

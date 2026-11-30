@@ -1,4 +1,4 @@
-import { ApiError, createInterview } from "../api/candidateInterviews"
+import { ApiError, createInterview, needsCandidateLink } from "../api/candidateInterviews"
 import { SignInRequired } from "../api/recruitmentSession"
 import {
   getPendingInterviews,
@@ -29,6 +29,7 @@ async function runSync(): Promise<SyncResult> {
       await removePendingInterview(interview.clientSubmissionId)
       continue
     }
+    if (needsCandidateLink(interview.lastError)) continue
 
     try {
       await updateNativePackageStatus(interview.clientSubmissionId, "syncing")

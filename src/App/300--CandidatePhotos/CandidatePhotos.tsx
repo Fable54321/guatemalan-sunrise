@@ -3,7 +3,7 @@ import { Link } from "react-router-dom"
 import { Capacitor } from "@capacitor/core"
 import { Camera, CameraDirection, CameraResultType, CameraSource } from "@capacitor/camera"
 import CandidatePicker from "../CandidatePicker"
-import { getPendingCandidatePhotos, queueCandidatePhotos } from "../../offline/candidatePhotoDb"
+import { getPendingCandidatePhotos, queueCandidatePhotos, subscribeToPendingCandidatePhotos } from "../../offline/candidatePhotoDb"
 import { syncRecruitment } from "../../offline/syncRecruitment"
 import { archiveCandidatePhotos } from "../../native/nativeArchive"
 
@@ -23,25 +23,20 @@ export default function CandidatePhotos() {
   const streamRef = useRef<MediaStream | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const refreshPendingCount = async () => {
-    setPendingCount((await getPendingCandidatePhotos().catch(() => [])).length)
+  const refreshPendingCount = () => {
+    void getPendingCandidatePhotos().then((uploads) => setPendingCount(uploads.length)).catch(() => undefined)
   }
 
   useEffect(() => {
-    const initialSync = window.setTimeout(() => {
-      void refreshPendingCount().then(handleOnline)
-    }, 0)
-    const handleOnline = () => {
-      setOnline(navigator.onLine)
-      if (navigator.onLine) void syncRecruitment().then(setPendingCount).catch(() => undefined)
-    }
-    const handleOffline = () => setOnline(false)
-    window.addEventListener("online", handleOnline)
-    window.addEventListener("offline", handleOffline)
+    refreshPendingCount()
+    const unsubscribe = subscribeToPendingCandidatePhotos(refreshPendingCount)
+    const updateOnline = () => setOnline(navigator.onLine)
+    window.addEventListener("online", updateOnline)
+    window.addEventListener("offline", updateOnline)
     return () => {
-      window.clearTimeout(initialSync)
-      window.removeEventListener("online", handleOnline)
-      window.removeEventListener("offline", handleOffline)
+      unsubscribe()
+      window.removeEventListener("online", updateOnline)
+      window.removeEventListener("offline", updateOnline)
     }
   }, [])
 
@@ -159,8 +154,7 @@ export default function CandidatePhotos() {
     setCandidateName("")
     setPhotos([])
     setMessage("Photos enregistrées. Prêt pour le candidat suivant.")
-    await refreshPendingCount()
-    if (navigator.onLine) void syncRecruitment().then(setPendingCount).catch(() => undefined)
+    if (navigator.onLine) void syncRecruitment().catch(() => undefined)
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
 
