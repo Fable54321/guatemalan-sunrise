@@ -156,7 +156,7 @@ export default function LocalArchives() {
             <p className="mt-1 text-sm">Sélectionnez le candidat dans la liste pour envoyer l’entrevue enregistrée.</p>
             {repairs.map((entry) => (
               <div key={entry.clientSubmissionId} className="mt-4 rounded-xl bg-white p-4">
-                <p className="font-bold">{entry.candidate.firstName} {entry.candidate.lastName} · #{entry.candidate.candidateNumber}</p>
+                <p className="font-bold">{entry.candidate.firstName} {entry.candidate.lastName}</p>
                 <button type="button" disabled={syncing} className="my-2 text-sm font-bold text-[#486718] underline" onClick={() => {
                   setRepairId(repairId === entry.clientSubmissionId ? undefined : entry.clientSubmissionId)
                   setSelectedCandidate(undefined)
@@ -168,7 +168,7 @@ export default function LocalArchives() {
                     <CandidatePicker online={online} onSelect={setSelectedCandidate} />
                     {selectedCandidate && (
                       <button type="button" disabled={syncing} className="mt-3 rounded-lg bg-[#5d861b] px-4 py-2 font-bold text-white disabled:opacity-50" onClick={() => void saveCandidateLink(entry, selectedCandidate)}>
-                        Associer à {selectedCandidate.name} {selectedCandidate.surname} (#{selectedCandidate.id})
+                        Associer à {selectedCandidate.name} {selectedCandidate.surname}
                       </button>
                     )}
                   </>
@@ -188,8 +188,10 @@ export default function LocalArchives() {
               <article key={record.id} className="rounded-2xl border border-[#dfe8d8] bg-white p-5 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h2 className="text-lg font-black">{record.candidateName || `Candidat ${record.candidateNumber}`}</h2>
-                    <p className="text-sm font-semibold text-[#64715f]">No {record.candidateNumber} · {record.kind === "interview" ? "Entrevue" : `${photoCount} photo${photoCount === 1 ? "" : "s"}`}</p>
+                    <h2 className="text-lg font-black">{record.candidateName || "Candidat"}</h2>
+                    <p className="text-sm font-semibold text-[#64715f]">
+                      {record.kind === "interview" ? "Entrevue" : `Nº ${record.candidateNumber} · ${photoCount} photo${photoCount === 1 ? "" : "s"}`}
+                    </p>
                   </div>
                   <span className={`rounded-full px-3 py-1 text-xs font-black ${record.status === "synced" ? "bg-green-100 text-green-800" : record.status === "failed" ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}`}>
                     {statusLabels[record.status] ?? record.status}

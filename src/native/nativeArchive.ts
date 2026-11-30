@@ -144,7 +144,7 @@ export async function archiveInterview(input: {
   const record: NativePackageRecord = {
     id: input.id,
     kind: "interview",
-    candidateNumber: input.candidate.candidateNumber,
+    candidateNumber: input.candidate.candidateNumber ?? "",
     candidateName,
     status: "pending",
     payloadJson: JSON.stringify(payload),
@@ -189,7 +189,7 @@ export async function archiveInterviewDraft(input: {
   const record: NativePackageRecord = {
     id: CURRENT_DRAFT_ID,
     kind: "interview",
-    candidateNumber: input.candidate.candidateNumber,
+    candidateNumber: input.candidate.candidateNumber ?? "",
     candidateName,
     status: "draft",
     payloadJson: JSON.stringify(payload),
@@ -248,6 +248,7 @@ function arrayBufferToBase64(buffer: ArrayBuffer) {
 export async function archiveCandidatePhotos(input: {
   id: string
   candidateId?: number
+  assignNumber?: boolean
   candidateNumber: string
   candidateName: string
   photos: Blob[]
@@ -271,6 +272,7 @@ export async function archiveCandidatePhotos(input: {
   const payload = {
     clientSubmissionId: input.id,
     candidateId: input.candidateId,
+    assignNumber: input.assignNumber,
     candidateNumber: input.candidateNumber,
     candidateName: input.candidateName,
   }

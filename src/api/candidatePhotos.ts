@@ -1,8 +1,10 @@
 import { recruitmentRequest } from "./recruitmentSession"
+import { ApiError } from "./candidateInterviews"
 
 export type CandidatePhotoUpload = {
   id: string
   candidateId?: number
+  assignNumber?: boolean
   candidateNumber: string
   candidateName: string
   photos: Blob[]
@@ -57,6 +59,7 @@ export async function uploadCandidatePhotos(upload: CandidatePhotoUpload) {
   const body = new FormData()
   body.set("client_submission_id", upload.id)
   if (upload.candidateId !== undefined) body.set("candidate_id", String(upload.candidateId))
+  if (upload.assignNumber) body.set("assign_candidate_number", "true")
   body.set("candidate_number", upload.candidateNumber)
   body.set("candidate_name", upload.candidateName)
   upload.photos.forEach((photo, index) => {
@@ -68,5 +71,11 @@ export async function uploadCandidatePhotos(upload: CandidatePhotoUpload) {
     body,
   })
 
-  if (!response.ok) throw new Error(`Photo upload failed (${response.status})`)
+  if (!response.ok) {
+    const error = await response.json().catch(() => null)
+    throw new ApiError(
+      typeof error?.error === "string" ? error.error : `Impossible d’envoyer les photos (${response.status}).`,
+      response.status,
+    )
+  }
 }

@@ -6,6 +6,7 @@ const photoQueueChanged = new EventTarget()
 
 export type PendingCandidatePhotos = CandidatePhotoUpload & {
   createdAt: string
+  lastError?: string
 }
 
 function requestResult<T>(request: IDBRequest<T>) {

@@ -2,34 +2,37 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { Capacitor } from "@capacitor/core"
 import { Camera, CameraDirection, CameraResultType, CameraSource } from "@capacitor/camera"
+import type { RosterCandidate } from "../../api/candidateRoster"
 import CandidatePicker from "../CandidatePicker"
-import { getPendingCandidatePhotos, queueCandidatePhotos, subscribeToPendingCandidatePhotos } from "../../offline/candidatePhotoDb"
+import { getPendingCandidatePhotos, queueCandidatePhotos, subscribeToPendingCandidatePhotos, type PendingCandidatePhotos } from "../../offline/candidatePhotoDb"
+import { getCachedCandidateRoster } from "../../offline/interviewDb"
 import { syncRecruitment } from "../../offline/syncRecruitment"
 import { archiveCandidatePhotos } from "../../native/nativeArchive"
 
 const MAX_PHOTOS = 4
 
 export default function CandidatePhotos() {
-  const [candidateId, setCandidateId] = useState<number>()
+  const [selectedCandidate, setSelectedCandidate] = useState<RosterCandidate>()
   const [candidateNumber, setCandidateNumber] = useState("")
   const [candidateName, setCandidateName] = useState("")
   const [photos, setPhotos] = useState<Blob[]>([])
   const [cameraOpen, setCameraOpen] = useState(false)
   const [cameraError, setCameraError] = useState("")
   const [message, setMessage] = useState("")
-  const [pendingCount, setPendingCount] = useState(0)
+  const [pendingUploads, setPendingUploads] = useState<PendingCandidatePhotos[]>([])
+  const [saving, setSaving] = useState(false)
   const [online, setOnline] = useState(() => navigator.onLine)
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const refreshPendingCount = () => {
-    void getPendingCandidatePhotos().then((uploads) => setPendingCount(uploads.length)).catch(() => undefined)
+  const refreshPendingUploads = () => {
+    void getPendingCandidatePhotos().then(setPendingUploads).catch(() => undefined)
   }
 
   useEffect(() => {
-    refreshPendingCount()
-    const unsubscribe = subscribeToPendingCandidatePhotos(refreshPendingCount)
+    refreshPendingUploads()
+    const unsubscribe = subscribeToPendingCandidatePhotos(refreshPendingUploads)
     const updateOnline = () => setOnline(navigator.onLine)
     window.addEventListener("online", updateOnline)
     window.addEventListener("offline", updateOnline)
@@ -116,8 +119,11 @@ export default function CandidatePhotos() {
   }
 
   const saveAndContinue = async () => {
+    if (saving) return
     setMessage("")
-    if (!candidateNumber.trim() || !candidateName.trim()) {
+    const number = candidateNumber.trim()
+    const name = candidateName.trim()
+    if (!number || !name) {
       setMessage("Entrez le numéro et le nom du candidat.")
       return
     }
@@ -126,34 +132,45 @@ export default function CandidatePhotos() {
       return
     }
 
-    const id = crypto.randomUUID()
+    const candidateId = selectedCandidate?.id
+    const upload = {
+      id: crypto.randomUUID(),
+      candidateId,
+      assignNumber: true,
+      candidateNumber: number,
+      candidateName: name,
+      photos,
+    }
+    setSaving(true)
     try {
-      await archiveCandidatePhotos({
-        id,
-        candidateId,
-        candidateNumber: candidateNumber.trim(),
-        candidateName: candidateName.trim(),
-        photos,
-      })
+      const roster = await getCachedCandidateRoster().catch(() => null)
+      const assignedTo = roster?.find((candidate) => candidate.candidate_number === number)
+      const otherAssignment = assignedTo && (candidateId !== undefined
+        ? assignedTo.id !== candidateId
+        : `${assignedTo.name} ${assignedTo.surname}`.trim().toLocaleLowerCase() !== name.toLocaleLowerCase())
+      const otherPendingAssignment = candidateId !== undefined && pendingUploads.some((pending) =>
+        pending.assignNumber && pending.candidateNumber === number
+          && pending.candidateId !== undefined && pending.candidateId !== candidateId,
+      )
+      if (otherAssignment || otherPendingAssignment) {
+        setMessage("Ce numéro est déjà utilisé pour un autre candidat.")
+        return
+      }
+
+      await archiveCandidatePhotos(upload)
+      await queueCandidatePhotos({ ...upload, createdAt: new Date().toISOString() })
     } catch {
-      setMessage("Impossible d’enregistrer les photos dans le stockage durable. Rien n’a été envoyé.")
+      setMessage("Impossible de sauvegarder les photos sur cet appareil.")
       return
+    } finally {
+      setSaving(false)
     }
 
-    await queueCandidatePhotos({
-      id,
-      candidateId,
-      candidateNumber: candidateNumber.trim(),
-      candidateName: candidateName.trim(),
-      photos,
-      createdAt: new Date().toISOString(),
-    })
-
-    setCandidateId(undefined)
+    setSelectedCandidate(undefined)
     setCandidateNumber("")
     setCandidateName("")
     setPhotos([])
-    setMessage("Photos enregistrées. Prêt pour le candidat suivant.")
+    setMessage("Numéro et photos enregistrés sur cet appareil. Ils seront synchronisés ensemble.")
     if (navigator.onLine) void syncRecruitment().catch(() => undefined)
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
@@ -167,32 +184,37 @@ export default function CandidatePhotos() {
             <h1 className="text-3xl font-black tracking-tight sm:text-4xl">Photos des candidats</h1>
           </div>
           <div className="rounded-full bg-white px-4 py-2 text-sm font-bold shadow-sm">
-            {pendingCount} en attente
+            {pendingUploads.length} en attente
           </div>
         </header>
 
         {message && <p className="mb-5 rounded-xl border border-[#cbdcb9] bg-white px-4 py-3 font-semibold" role="status">{message}</p>}
+        {pendingUploads.filter((upload) => upload.lastError).map((upload) => (
+          <p key={upload.id} role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold">
+            {upload.candidateName} · Nº {upload.candidateNumber} · {upload.lastError}
+          </p>
+        ))}
 
         <section className="rounded-3xl border border-[#dfe8d8] bg-white p-5 shadow-[0_18px_50px_rgba(43,70,28,0.08)] sm:p-8">
           <div className="grid gap-5 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <CandidatePicker online={online} onSelect={(candidate) => {
-                setCandidateId(candidate.id)
-                setCandidateNumber(String(candidate.id))
-                setCandidateName(`${candidate.name} ${candidate.surname}`)
+                setSelectedCandidate(candidate)
+                const pending = pendingUploads.find((upload) => upload.assignNumber && upload.candidateId === candidate.id)
+                setCandidateNumber(candidate.candidate_number ?? pending?.candidateNumber ?? "")
+                setCandidateName(`${candidate.name.trim()} ${candidate.surname.trim()}`)
               }} />
             </div>
             <label className="font-bold">
               Numéro du candidat
               <input
                 value={candidateNumber}
-                onChange={(event) => {
-                  setCandidateId(undefined)
-                  setCandidateNumber(event.target.value)
-                }}
+                onChange={(event) => setCandidateNumber(event.target.value)}
+                readOnly={Boolean(selectedCandidate?.candidate_number)}
+                maxLength={20}
                 inputMode="numeric"
                 autoComplete="off"
-                placeholder="Ex. 150"
+                placeholder="Numéro à attribuer avec les photos"
                 className="mt-2 w-full rounded-xl border border-[#d9e3d2] bg-[#fbfcfa] px-4 py-4 text-lg outline-none focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
               />
             </label>
@@ -201,7 +223,8 @@ export default function CandidatePhotos() {
               <input
                 value={candidateName}
                 onChange={(event) => {
-                  setCandidateId(undefined)
+                  if (selectedCandidate?.candidate_number) setCandidateNumber("")
+                  setSelectedCandidate(undefined)
                   setCandidateName(event.target.value)
                 }}
                 autoComplete="off"
@@ -239,8 +262,8 @@ export default function CandidatePhotos() {
           </div>
         </section>
 
-        <button type="button" onClick={() => void saveAndContinue()} className="mt-6 w-full rounded-2xl bg-[#24351e] px-6 py-5 text-xl font-black text-white shadow-lg">
-          Candidat suivant →
+        <button type="button" disabled={saving} onClick={() => void saveAndContinue()} className="mt-6 w-full rounded-2xl bg-[#24351e] px-6 py-5 text-xl font-black text-white shadow-lg disabled:opacity-45">
+          {saving ? "Enregistrement…" : "Candidat suivant →"}
         </button>
       </div>
 

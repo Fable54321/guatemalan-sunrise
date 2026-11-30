@@ -40,7 +40,7 @@ export type PracticalTaskAnswers = Record<string, number>
 
 export type CandidateDetails = {
   candidateId?: number
-  candidateNumber: string
+  candidateNumber?: string
   firstName: string
   lastName: string
   phoneNumber1: string
@@ -104,7 +104,6 @@ export async function createInterview(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       candidate_id: candidate.candidateId,
-      candidate_number: candidate.candidateNumber,
       first_name: candidate.firstName,
       last_name: candidate.lastName,
       phone_number_1: candidate.phoneNumber1,
@@ -127,7 +126,7 @@ export async function createInterview(
   return parseResponse<{
     interview: {
       id: number
-      candidate_number: string
+      candidate_number: string | null
       first_name: string
       last_name: string
       phone_number_1: string

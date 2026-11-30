@@ -334,7 +334,6 @@ export default function InterviewForm() {
   const [answers, setAnswers] = useState<Record<number, AnswerValue>>({})
   const [practicalTaskAnswers, setPracticalTaskAnswers] = useState<PracticalTaskAnswers>({})
   const [candidateId, setCandidateId] = useState<number>()
-  const [candidateNumber, setCandidateNumber] = useState("")
   const [firstName, setFirstName] = useState("")
   const [lastName, setLastName] = useState("")
   const [phoneNumber1, setPhoneNumber1] = useState("")
@@ -374,7 +373,6 @@ export default function InterviewForm() {
       .then((draft) => {
         if (!active || !draft) return
         setCandidateId(draft.candidate.candidateId)
-        setCandidateNumber(draft.candidate.candidateNumber)
         setFirstName(draft.candidate.firstName)
         setLastName(draft.candidate.lastName)
         setPhoneNumber1(draft.candidate.phoneNumber1)
@@ -400,7 +398,6 @@ export default function InterviewForm() {
     const saveTimer = window.setTimeout(() => {
       const candidate = {
         candidateId,
-        candidateNumber,
         firstName,
         lastName,
         phoneNumber1,
@@ -425,7 +422,6 @@ export default function InterviewForm() {
   }, [
     answers,
     candidateId,
-    candidateNumber,
     savedLocally,
     submitting,
     draftReady,
@@ -503,9 +499,6 @@ export default function InterviewForm() {
 
   const validateInterview = () => {
     const errors: Record<string, string> = {}
-    if (!candidateNumber.trim()) {
-      errors.candidate_number = "Entrez le numéro du candidat."
-    }
     if (!firstName.trim()) {
       errors.first_name = "Entrez le prénom du candidat."
     }
@@ -563,7 +556,6 @@ export default function InterviewForm() {
 
     const candidate = {
       candidateId,
-      candidateNumber: candidateNumber.trim(),
       firstName: firstName.trim(),
       lastName: lastName.trim(),
       phoneNumber1: phoneNumber1.trim(),
@@ -648,7 +640,6 @@ export default function InterviewForm() {
 
   const selectCandidate = (candidate: RosterCandidate) => {
     setCandidateId(candidate.id)
-    setCandidateNumber(String(candidate.id))
     setFirstName(candidate.name)
     setLastName(candidate.surname)
     setPhoneNumber1(candidate.phone_number_1 ?? "")
@@ -681,7 +672,6 @@ export default function InterviewForm() {
                 setAnswers({})
                 setPracticalTaskAnswers({})
                 setCandidateId(undefined)
-                setCandidateNumber("")
                 setFirstName("")
                 setLastName("")
                 setPhoneNumber1("")
@@ -766,20 +756,7 @@ export default function InterviewForm() {
                 <div className="grid gap-5 sm:grid-cols-2">
                   <div className="sm:col-span-2">
                     <CandidatePicker online={isOnline} onSelect={selectCandidate} />
-                    {candidateId && <p className="mt-2 text-sm font-semibold text-[#486718]">Candidat sélectionné · #{candidateId}</p>}
-                  </div>
-                  <div className="sm:col-span-2">
-                    <CandidateInput
-                      id="candidate-number"
-                      label="Numéro du candidat"
-                      value={candidateNumber}
-                      error={fieldErrors.candidate_number}
-                      onChange={(value) => updateCandidateField("candidate_number", value, setCandidateNumber)}
-                      required
-                      autoComplete="off"
-                      placeholder="Ex. 150"
-                      maxLength={20}
-                    />
+                    {candidateId && <p className="mt-2 text-sm font-semibold text-[#486718]">Candidat sélectionné · {firstName} {lastName}</p>}
                   </div>
                   <CandidateInput
                     id="candidate-first-name"

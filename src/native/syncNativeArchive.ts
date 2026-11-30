@@ -15,6 +15,7 @@ type InterviewPayload = {
 type PhotoPayload = {
   clientSubmissionId: string
   candidateId?: number
+  assignNumber?: boolean
   candidateNumber: string
   candidateName: string
 }
@@ -65,6 +66,7 @@ export async function syncNativeArchive(queuedIds: Set<string>) {
       await uploadCandidatePhotos({
         id: payload.clientSubmissionId,
         candidateId: payload.candidateId,
+        assignNumber: payload.assignNumber,
         candidateNumber: payload.candidateNumber,
         candidateName: payload.candidateName,
         photos,

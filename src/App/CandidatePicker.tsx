@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import type { RosterCandidate } from "../api/candidateRoster"
 import { SignInRequired, signInForSync } from "../api/recruitmentSession"
 import { refreshCandidateRoster } from "../offline/candidateRosterCache"
@@ -16,12 +16,18 @@ export default function CandidatePicker({
 }) {
   const [candidates, setCandidates] = useState<RosterCandidate[]>([])
   const [query, setQuery] = useState("")
+  const [open, setOpen] = useState(false)
+  const [highlightedId, setHighlightedId] = useState<number>()
   const [needsSignIn, setNeedsSignIn] = useState(false)
   const [loadError, setLoadError] = useState("")
   const [showSignIn, setShowSignIn] = useState(false)
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [signingIn, setSigningIn] = useState(false)
+  const inputId = useId()
+  const listId = `${inputId}-options`
+  const dropdownRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     let active = true
@@ -47,6 +53,21 @@ export default function CandidatePicker({
     return () => { active = false }
   }, [online])
 
+  useEffect(() => {
+    if (!open) return
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !dropdownRef.current?.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener("pointerdown", closeOutside)
+    return () => document.removeEventListener("pointerdown", closeOutside)
+  }, [open])
+
+  useEffect(() => {
+    if (open && highlightedId !== undefined) {
+      document.getElementById(`${listId}-${highlightedId}`)?.scrollIntoView({ block: "nearest" })
+    }
+  }, [open, highlightedId, listId])
+
   async function downloadAfterSignIn() {
     if (!online || signingIn || !username.trim() || !password) return
     setSigningIn(true)
@@ -65,45 +86,122 @@ export default function CandidatePicker({
   }
 
   const searchTerms = normalize(query).trim().split(/\s+/).filter(Boolean)
-  const matches = searchTerms.length === 0 ? [] : candidates.filter((candidate) => {
-    const searchable = normalize(`${candidate.name} ${candidate.surname} ${candidate.id}`)
+  const matches = searchTerms.length === 0 ? candidates : candidates.filter((candidate) => {
+    const searchable = normalize(`${candidate.name} ${candidate.surname}`)
     return searchTerms.every((term) => searchable.includes(term))
   })
+  const highlightedIndex = matches.findIndex((candidate) => candidate.id === highlightedId)
+  const listOpen = open && candidates.length > 0
+
+  function selectCandidate(candidate: RosterCandidate) {
+    setOpen(false)
+    setHighlightedId(undefined)
+    setQuery("")
+    onSelect(candidate)
+  }
 
   return (
     <div className="space-y-2">
-      <label htmlFor="candidate-search" className="block text-sm font-bold">Rechercher un candidat</label>
-      <input
-        id="candidate-search"
-        type="search"
-        autoComplete="off"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") event.preventDefault()
-          if (event.key === "Escape") setQuery("")
+      <label htmlFor={inputId} className="block text-sm font-bold">Rechercher un candidat</label>
+      <div
+        ref={dropdownRef}
+        className="relative"
+        onBlur={(event) => {
+          if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
         }}
-        placeholder="Nom, prénom ou numéro"
-        className="w-full rounded-xl border border-[#d9e3d2] bg-[#fbfcfa] px-4 py-3"
-      />
-      {matches.length > 0 && (
-        <ul aria-label="Résultats de la recherche" className="max-h-64 divide-y divide-[#dfe8d8] overflow-y-auto rounded-xl border border-[#dfe8d8]">
-          {matches.slice(0, 12).map((candidate) => (
-            <li key={candidate.id}>
-              <button type="button" className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[#edf3e7] focus-visible:bg-[#edf3e7]" onClick={() => {
-                onSelect(candidate)
+      >
+        <div className="flex rounded-xl border border-[#d9e3d2] bg-[#fbfcfa] focus-within:border-[#668f20] focus-within:ring-2 focus-within:ring-[#668f20]/20">
+          <input
+            ref={inputRef}
+            id={inputId}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={listOpen}
+            aria-controls={listOpen ? listId : undefined}
+            aria-activedescendant={listOpen && highlightedIndex >= 0 ? `${listId}-${highlightedId}` : undefined}
+            autoComplete="off"
+            value={query}
+            onFocus={() => setOpen(true)}
+            onClick={() => setOpen(true)}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setHighlightedId(undefined)
+              setOpen(true)
+            }}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault()
+                setOpen(true)
+                const direction = event.key === "ArrowDown" ? 1 : -1
+                const index = highlightedIndex < 0
+                  ? (direction === 1 ? 0 : matches.length - 1)
+                  : Math.max(0, Math.min(highlightedIndex + direction, matches.length - 1))
+                setHighlightedId(matches[index]?.id)
+              }
+              if (event.key === "Enter") {
+                event.preventDefault()
+                const candidate = matches[highlightedIndex] ?? (matches.length === 1 ? matches[0] : undefined)
+                if (listOpen && candidate) selectCandidate(candidate)
+              }
+              if (event.key === "Escape" && listOpen) {
+                event.preventDefault()
+                setOpen(false)
+                setHighlightedId(undefined)
+              }
+            }}
+            placeholder="Prénom ou nom"
+            className="min-w-0 flex-1 rounded-l-xl px-4 py-3 outline-none"
+          />
+          <button
+            type="button"
+            aria-expanded={listOpen}
+            aria-controls={listOpen ? listId : undefined}
+            aria-label={listOpen ? "Fermer la liste des candidats" : "Afficher la liste des candidats"}
+            disabled={candidates.length === 0}
+            onClick={() => {
+              if (listOpen) setOpen(false)
+              else {
                 setQuery("")
-              }}>
-                <span>{candidate.name} {candidate.surname}</span>
-                <span className="text-sm font-bold text-[#64715f]">#{candidate.id}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {candidates.length > 0 && searchTerms.length > 0 && matches.length === 0 && (
-        <p role="status" className="text-sm text-[#64715f]">Aucun candidat trouvé.</p>
-      )}
+                setHighlightedId(undefined)
+                setOpen(true)
+                inputRef.current?.blur()
+              }
+            }}
+            className="grid w-12 shrink-0 place-items-center rounded-r-xl border-l border-[#d9e3d2] text-[#486718] hover:bg-[#edf3e7] disabled:opacity-40"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" className={`h-5 w-5 ${listOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+        </div>
+        {listOpen && (
+          <div className="absolute top-full z-20 mt-1 w-full rounded-xl border border-[#d9e3d2] bg-white shadow-lg">
+            <ul id={listId} role="listbox" aria-label="Liste des candidats" className="max-h-60 divide-y divide-[#dfe8d8] overflow-y-auto overscroll-contain rounded-xl">
+              {matches.map((candidate, index) => (
+                <li
+                  key={candidate.id}
+                  id={`${listId}-${candidate.id}`}
+                  role="option"
+                  aria-selected={index === highlightedIndex}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    selectCandidate(candidate)
+                    inputRef.current?.blur()
+                  }}
+                  className={`flex cursor-pointer items-center justify-between gap-3 px-4 py-3 hover:bg-[#edf3e7] ${index === highlightedIndex ? "bg-[#edf3e7]" : ""}`}
+                >
+                  <span>{candidate.name} {candidate.surname}</span>
+                  {candidate.candidate_number && <span className="text-sm font-bold text-[#64715f]">Nº {candidate.candidate_number}</span>}
+                </li>
+              ))}
+            </ul>
+            {matches.length === 0 && (
+              <p role="status" className="px-4 py-3 text-sm text-[#64715f]">Aucun candidat trouvé.</p>
+            )}
+          </div>
+        )}
+      </div>
       {candidates.length === 0 && !online && (
         <p role="status" className="text-sm text-[#64715f]">Téléchargez la liste une première fois en ligne ou saisissez le candidat manuellement.</p>
       )}

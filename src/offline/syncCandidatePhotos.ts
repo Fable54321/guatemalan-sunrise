@@ -1,6 +1,7 @@
 import { uploadCandidatePhotos } from "../api/candidatePhotos"
+import { ApiError } from "../api/candidateInterviews"
 import { SignInRequired } from "../api/recruitmentSession"
-import { getPendingCandidatePhotos, removePendingCandidatePhotos } from "./candidatePhotoDb"
+import { getPendingCandidatePhotos, queueCandidatePhotos, removePendingCandidatePhotos } from "./candidatePhotoDb"
 import { updateNativePackageStatus } from "../native/nativeArchive"
 
 let activeSync: Promise<number> | null = null
@@ -22,9 +23,10 @@ export function syncCandidatePhotos() {
           await updateNativePackageStatus(upload.id, "pending")
           throw error
         }
-        await updateNativePackageStatus(upload.id, "failed", {
-          error: error instanceof Error ? error.message : "Photo synchronization failed",
-        })
+        const message = error instanceof Error ? error.message : "Échec de la synchronisation des photos."
+        await updateNativePackageStatus(upload.id, "failed", { error: message })
+        await queueCandidatePhotos({ ...upload, lastError: message })
+        if (error instanceof ApiError && [400, 409, 422].includes(error.status)) continue
         // Keep this upload intact until the API is available or connectivity returns.
         break
       }
