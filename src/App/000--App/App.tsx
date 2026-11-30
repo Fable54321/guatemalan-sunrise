@@ -70,17 +70,7 @@ function App() {
           <Link to="/" className="text-sm font-black tracking-tight transition hover:text-[#4f7818] sm:text-base">
             Recrutement
           </Link>
-          <p
-            className="inline-flex items-center gap-2 rounded-full bg-[#edf3e7] px-3 py-1.5 text-xs font-extrabold text-[#486718] sm:text-sm"
-            role="status"
-            aria-live="polite"
-          >
-            <span className="h-2 w-2 rounded-full bg-[#668f20]" />
-            <span>
-              {savedInterviewCount} entrevue{savedInterviewCount === 1 ? "" : "s"} sauvegardée{savedInterviewCount === 1 ? "" : "s"}
-              <span className="hidden sm:inline"> sur cet appareil</span>
-            </span>
-          </p>
+     
         </div>
       </header>
       <Outlet />
