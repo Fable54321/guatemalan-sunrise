@@ -184,7 +184,7 @@ export default function CandidatePicker({
               candidateId={selectedCandidateId}
               photoUrl={selectedCandidate?.first_photo_url}
               online={online}
-              className={selectionHeader ? "size-11 shrink-0 rounded-full sm:size-12" : "h-14 w-14 shrink-0 rounded-xl"}
+              className={selectionHeader ? "size-20 shrink-0 rounded-full sm:size-24" : "h-14 w-14 shrink-0 rounded-xl"}
             />
           )}
           <div className="min-w-0">
