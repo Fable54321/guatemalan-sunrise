@@ -11,22 +11,18 @@ import { Network } from "@capacitor/network"
 import { syncRecruitment } from "../../offline/syncRecruitment"
 
 function syncInBackground() {
-  if (navigator.onLine) void syncRecruitment().catch(() => undefined)
+  if (!navigator.onLine) return
+  void warmInterviewQuestionsCache()
+  void syncRecruitment().catch(() => undefined)
 }
 
 function App() {
   const [savedInterviewCount, setSavedInterviewCount] = useState(0)
 
   useEffect(() => {
-    const warmCache = () => {
-      void warmInterviewQuestionsCache()
-      syncInBackground()
-    }
-
-    warmCache()
-    window.addEventListener("online", warmCache)
-
-    return () => window.removeEventListener("online", warmCache)
+    syncInBackground()
+    window.addEventListener("online", syncInBackground)
+    return () => window.removeEventListener("online", syncInBackground)
   }, [])
 
   useEffect(() => {

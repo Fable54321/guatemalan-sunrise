@@ -13,7 +13,7 @@ const DRAFT_STORE = "drafts"
 const PENDING_STORE = "pendingInterviews"
 const FORM_CACHE_KEY = "activeInterviewForm"
 const ROSTER_CACHE_KEY = "candidateRoster"
-const CURRENT_DRAFT_ID = "currentInterview"
+export const LEGACY_INTERVIEW_DRAFT_ID = "currentInterview"
 const pendingInterviewsChanged = new EventTarget()
 
 type CacheRecord<T> = {
@@ -23,7 +23,7 @@ type CacheRecord<T> = {
 }
 
 export type InterviewDraft = {
-  id: typeof CURRENT_DRAFT_ID
+  id: string
   candidate: CandidateDetails
   answers: Record<number, AnswerValue>
   practicalTaskAnswers?: PracticalTaskAnswers
@@ -139,46 +139,55 @@ export const cacheCandidateRoster = (candidates: RosterCandidate[]) => cacheValu
 
 export const getCachedCandidateRoster = () => getCachedValue<RosterCandidate[]>(ROSTER_CACHE_KEY)
 
+export async function updateCachedCandidateNumber(candidateId: number, candidateNumber: string) {
+  const database = await openDatabase()
+  const transaction = database.transaction(CACHE_STORE, "readwrite")
+  const store = transaction.objectStore(CACHE_STORE)
+  const record = await requestResult(store.get(ROSTER_CACHE_KEY)) as CacheRecord<RosterCandidate[]> | undefined
+  const candidate = record?.value.find((item) => item.id === candidateId)
+  if (record && candidate && candidate.candidate_number !== candidateNumber) {
+    candidate.candidate_number = candidateNumber
+    store.put(record)
+  }
+  await transactionComplete(transaction)
+}
+
 export const cacheCandidateFacePhoto = (candidateId: number, photo: Blob) =>
   cacheValue(`candidateFacePhoto:${candidateId}`, photo)
 
 export const getCachedCandidateFacePhoto = (candidateId: number) =>
   getCachedValue<Blob>(`candidateFacePhoto:${candidateId}`)
 
-export async function saveInterviewDraft(
-  draft: Omit<InterviewDraft, "id" | "updatedAt">,
-) {
+export async function saveInterviewDraft(draft: InterviewDraft) {
   const database = await openDatabase()
   const transaction = database.transaction(DRAFT_STORE, "readwrite")
-  transaction.objectStore(DRAFT_STORE).put({
-    ...draft,
-    id: CURRENT_DRAFT_ID,
-    updatedAt: new Date().toISOString(),
-  } satisfies InterviewDraft)
+  transaction.objectStore(DRAFT_STORE).put(draft)
   await transactionComplete(transaction)
 }
 
-export async function getInterviewDraft() {
+export async function getInterviewDraft(id: string) {
   const database = await openDatabase()
   const transaction = database.transaction(DRAFT_STORE, "readonly")
   const draft = await requestResult(
-    transaction.objectStore(DRAFT_STORE).get(CURRENT_DRAFT_ID),
+    transaction.objectStore(DRAFT_STORE).get(id),
   ) as InterviewDraft | undefined
   await transactionComplete(transaction)
   return draft ?? null
 }
 
-export async function clearInterviewDraft() {
+export async function listInterviewDrafts() {
   const database = await openDatabase()
-  const transaction = database.transaction(DRAFT_STORE, "readwrite")
-  transaction.objectStore(DRAFT_STORE).delete(CURRENT_DRAFT_ID)
+  const transaction = database.transaction(DRAFT_STORE, "readonly")
+  const drafts = await requestResult(transaction.objectStore(DRAFT_STORE).getAll()) as InterviewDraft[]
   await transactionComplete(transaction)
+  return drafts
 }
 
-export async function queueInterview(interview: PendingInterview) {
+export async function queueInterview(interview: PendingInterview, draftId?: string) {
   const database = await openDatabase()
-  const transaction = database.transaction(PENDING_STORE, "readwrite")
+  const transaction = database.transaction(draftId ? [PENDING_STORE, DRAFT_STORE] : PENDING_STORE, "readwrite")
   transaction.objectStore(PENDING_STORE).put(interview)
+  if (draftId) transaction.objectStore(DRAFT_STORE).delete(draftId)
   await transactionComplete(transaction)
   pendingInterviewsChanged.dispatchEvent(new Event("change"))
 }

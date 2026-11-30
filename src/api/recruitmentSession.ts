@@ -1,4 +1,13 @@
+import { Capacitor, registerPlugin } from "@capacitor/core"
+
 const apiBaseUrl = (import.meta.env.VITE_API_URL || "http://localhost:3000").replace(/\/$/, "")
+const recruitmentSession = registerPlugin<{ persistCookies(): Promise<void> }>("RecruitmentSession")
+
+async function persistSessionCookies() {
+  if (Capacitor.getPlatform() === "android") {
+    await recruitmentSession.persistCookies().catch(() => undefined)
+  }
+}
 
 export class SignInRequired extends Error {
   constructor() {
@@ -18,9 +27,10 @@ function refreshSession() {
   refresh ??= sessionRequest("/auth/refresh", {
     method: "POST",
     signal: AbortSignal.timeout(15000),
-  }).then((response) => {
+  }).then(async (response) => {
     if (response.status === 401 || response.status === 403) return false
     if (!response.ok) throw new Error("Impossible de renouveler la session.")
+    await persistSessionCookies()
     sessionVersion += 1
     return true
   }).finally(() => {
@@ -53,6 +63,7 @@ export async function signInForSync(username: string, password: string) {
   if (!response.ok) throw new Error("Impossible de se connecter au portail.")
 
   sessionVersion += 1
+  await persistSessionCookies()
   const session = await recruitmentRequest("/auth/me", { signal: AbortSignal.timeout(15000) })
   if (!session.ok) throw new Error("Impossible de vérifier la session.")
 }

@@ -2,6 +2,7 @@ import { uploadCandidatePhotos } from "../api/candidatePhotos"
 import { ApiError } from "../api/candidateInterviews"
 import { SignInRequired } from "../api/recruitmentSession"
 import { getPendingCandidatePhotos, queueCandidatePhotos, removePendingCandidatePhotos } from "./candidatePhotoDb"
+import { rememberSyncedCandidateNumber } from "./candidateRosterCache"
 import { updateNativePackageStatus } from "../native/nativeArchive"
 
 let activeSync: Promise<number> | null = null
@@ -16,6 +17,9 @@ export function syncCandidatePhotos() {
       try {
         await updateNativePackageStatus(upload.id, "syncing")
         await uploadCandidatePhotos(upload)
+        if (upload.assignNumber && upload.candidateId !== undefined) {
+          await rememberSyncedCandidateNumber(upload.candidateId, upload.candidateNumber)
+        }
         await updateNativePackageStatus(upload.id, "synced")
         await removePendingCandidatePhotos(upload.id)
       } catch (error) {

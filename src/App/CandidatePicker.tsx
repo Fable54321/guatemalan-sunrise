@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react"
 import type { RosterCandidate } from "../api/candidateRoster"
 import { SignInRequired, signInForSync } from "../api/recruitmentSession"
+import { getPendingCandidatePhotos, subscribeToPendingCandidatePhotos } from "../offline/candidatePhotoDb"
 import { refreshCandidateRoster } from "../offline/candidateRosterCache"
 import { getCachedCandidateRoster } from "../offline/interviewDb"
+import { syncRecruitment } from "../offline/syncRecruitment"
 import CandidateFacePhoto from "./CandidateFacePhoto"
 
 const normalize = (text: string) =>
@@ -13,6 +15,7 @@ export default function CandidatePicker({
   selectedName,
   selectedCandidateId,
   showFacePhotos = false,
+  searchByNumber = false,
   onSelect,
   onClear,
 }: {
@@ -20,10 +23,12 @@ export default function CandidatePicker({
   selectedName?: string
   selectedCandidateId?: number
   showFacePhotos?: boolean
+  searchByNumber?: boolean
   onSelect: (candidate: RosterCandidate) => void
   onClear: () => void
 }) {
   const [candidates, setCandidates] = useState<RosterCandidate[]>([])
+  const [pendingNumbers, setPendingNumbers] = useState<Map<number, string>>(() => new Map())
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState(false)
   const [highlightedId, setHighlightedId] = useState<number>()
@@ -65,6 +70,31 @@ export default function CandidatePicker({
   }, [online])
 
   useEffect(() => {
+    if (!searchByNumber) return
+    let latestRead = 0
+    function loadPendingNumbers() {
+      const read = ++latestRead
+      void Promise.all([getPendingCandidatePhotos(), getCachedCandidateRoster()]).then(([uploads, cached]) => {
+        if (read !== latestRead) return
+        const numbers = new Map<number, string>()
+        for (const upload of uploads) {
+          if (upload.assignNumber && upload.candidateId !== undefined) {
+            numbers.set(upload.candidateId, upload.candidateNumber)
+          }
+        }
+        if (cached) setCandidates(cached)
+        setPendingNumbers(numbers)
+      }).catch(() => undefined)
+    }
+    loadPendingNumbers()
+    const unsubscribe = subscribeToPendingCandidatePhotos(loadPendingNumbers)
+    return () => {
+      latestRead += 1
+      unsubscribe()
+    }
+  }, [searchByNumber])
+
+  useEffect(() => {
     if (!open) return
     const closeOutside = (event: PointerEvent) => {
       if (event.target instanceof Node && !dropdownRef.current?.contains(event.target)) setOpen(false)
@@ -92,6 +122,7 @@ export default function CandidatePicker({
     setLoadError("")
     try {
       await signInForSync(username.trim(), password)
+      void syncRecruitment().catch(() => undefined)
       setCandidates(await refreshCandidateRoster())
       setNeedsSignIn(false)
       setShowSignIn(false)
@@ -103,11 +134,24 @@ export default function CandidatePicker({
     }
   }
 
-  const searchTerms = normalize(query).trim().split(/\s+/).filter(Boolean)
-  const matches = searchTerms.length === 0 ? candidates : candidates.filter((candidate) => {
-    const searchable = normalize(`${candidate.name} ${candidate.surname}`)
-    return searchTerms.every((term) => searchable.includes(term))
+  const assignedNumbers = new Set(candidates.map((candidate) => candidate.candidate_number))
+  const roster = searchByNumber ? candidates.map((candidate) => {
+    const number = pendingNumbers.get(candidate.id)
+    if (candidate.candidate_number || !number || assignedNumbers.has(number)) return candidate
+    return { ...candidate, candidate_number: number }
+  }) : candidates
+
+  const searchText = normalize(query).trim()
+  const searchTerms = searchText.split(/\s+/).filter(Boolean)
+  const matches = searchTerms.length === 0 ? roster : roster.filter((candidate) => {
+    const name = normalize(`${candidate.name} ${candidate.surname}`)
+    const number = searchByNumber ? normalize(candidate.candidate_number ?? "") : ""
+    return searchTerms.every((term) => name.includes(term) || number.includes(term))
   })
+  if (searchByNumber && searchText) {
+    const exactMatch = matches.findIndex((candidate) => normalize(candidate.candidate_number ?? "") === searchText)
+    if (exactMatch > 0) matches.unshift(...matches.splice(exactMatch, 1))
+  }
   const highlightedIndex = matches.findIndex((candidate) => candidate.id === highlightedId)
   const listOpen = open && candidates.length > 0
 
@@ -119,13 +163,15 @@ export default function CandidatePicker({
   }
 
   if (selectedName) {
+    const selectedCandidate = roster.find((candidate) => candidate.id === selectedCandidateId)
+    const selectedNumber = searchByNumber ? selectedCandidate?.candidate_number : undefined
     return (
       <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#bfd49f] bg-[#eaf4db] px-4 py-3.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
           {showFacePhotos && (
             <CandidateFacePhoto
               candidateId={selectedCandidateId}
-              photoUrl={candidates.find((candidate) => candidate.id === selectedCandidateId)?.first_photo_url}
+              photoUrl={selectedCandidate?.first_photo_url}
               online={online}
               className="h-14 w-14 shrink-0 rounded-xl"
             />
@@ -133,6 +179,7 @@ export default function CandidatePicker({
           <div className="min-w-0">
             <p className="text-xs font-bold text-[#486718]">Candidat sélectionné</p>
             <p className="mt-1 text-xl font-black leading-tight break-words text-[#24351e] sm:text-2xl">{selectedName}</p>
+            {selectedNumber && <p className="text-sm font-bold text-[#486718]">Nº {selectedNumber}</p>}
           </div>
         </div>
         <button
@@ -206,7 +253,7 @@ export default function CandidatePicker({
                 setHighlightedId(undefined)
               }
             }}
-            placeholder="Prénom ou nom"
+            placeholder={searchByNumber ? "Prénom, nom ou numéro" : "Prénom ou nom"}
             className="min-w-0 flex-1 rounded-l-xl px-4 py-3 outline-none"
           />
           <button

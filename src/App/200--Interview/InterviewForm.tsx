@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react"
-import { Link } from "react-router-dom"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom"
 import CandidatePicker from "../CandidatePicker"
 import type { RosterCandidate } from "../../api/candidateRoster"
 import {
@@ -10,20 +10,17 @@ import {
   type PracticalTaskAnswers,
 } from "../../api/candidateInterviews"
 import {
-  clearInterviewDraft,
-  getInterviewDraft,
+  LEGACY_INTERVIEW_DRAFT_ID,
   getPendingInterviews,
   queueInterview,
-  saveInterviewDraft,
   subscribeToPendingInterviews,
 } from "../../offline/interviewDb"
+import { flushInterviewDraft, hasInterviewDraftContent, loadInterviewDraft, scheduleInterviewDraftSave } from "../../offline/interviewDrafts"
 import { getLocalInterviewFormDefinition } from "../../offline/interviewQuestionsCache"
 import { syncRecruitment } from "../../offline/syncRecruitment"
 import {
   archiveInterview,
-  archiveInterviewDraft,
   deleteNativeInterviewDraft,
-  getNativeInterviewDraft,
 } from "../../native/nativeArchive"
 
 const sectionLabels: Record<string, { title: string; eyebrow: string }> = {
@@ -327,7 +324,17 @@ function CandidateInput({
   )
 }
 
-export default function InterviewForm() {
+export default function InterviewFormRoute() {
+  const { draftId } = useParams()
+  const location = useLocation()
+  return <InterviewForm key={location.key} resumeDraftId={draftId} />
+}
+
+function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
+  const navigate = useNavigate()
+  const [draftId] = useState(() => resumeDraftId ?? crypto.randomUUID())
+  const [clientSubmissionId] = useState(() => draftId === LEGACY_INTERVIEW_DRAFT_ID ? crypto.randomUUID() : draftId)
+  const draftStarted = useRef(resumeDraftId !== undefined)
   const [configuredSections, setConfiguredSections] = useState<InterviewSection[]>([])
   const [questions, setQuestions] = useState<InterviewQuestion[]>([])
   const [practicalTasks, setPracticalTasks] = useState<PracticalTask[]>([])
@@ -345,33 +352,26 @@ export default function InterviewForm() {
   const [pageError, setPageError] = useState("")
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [savedLocally, setSavedLocally] = useState(false)
-  const [draftReady, setDraftReady] = useState(false)
+  const [draftUnavailable, setDraftUnavailable] = useState(false)
   const [isOnline, setIsOnline] = useState(() => navigator.onLine)
   const [pendingCount, setPendingCount] = useState(0)
 
   useEffect(() => {
     let active = true
 
-    void getLocalInterviewFormDefinition().then((definition) => {
-      if (!active) return
-      setConfiguredSections(definition.sections)
-      setQuestions(definition.questions)
-      setPracticalTasks(definition.practical_tasks)
-      setLoading(false)
-    })
-
-    return () => {
-      active = false
-    }
-  }, [])
-
-  useEffect(() => {
-    let active = true
-
-    getInterviewDraft()
-      .then(async (draft) => draft ?? await getNativeInterviewDraft())
-      .then((draft) => {
-        if (!active || !draft) return
+    void Promise.all([
+      getLocalInterviewFormDefinition(),
+      resumeDraftId ? loadInterviewDraft(resumeDraftId) : Promise.resolve(null),
+    ])
+      .then(([definition, draft]) => {
+        if (!active) return
+        setConfiguredSections(definition.sections)
+        setQuestions(definition.questions)
+        setPracticalTasks(definition.practical_tasks)
+        if (!draft) {
+          if (resumeDraftId) setDraftUnavailable(true)
+          return
+        }
         setCandidateId(draft.candidate.candidateId)
         setFirstName(draft.candidate.firstName)
         setLastName(draft.candidate.lastName)
@@ -380,59 +380,53 @@ export default function InterviewForm() {
         setGeneralInformationComment(draft.generalInformationComment ?? "")
         setAnswers(draft.answers)
         setPracticalTaskAnswers(draft.practicalTaskAnswers ?? {})
-        setStep(Math.max(0, draft.step))
+        const activeSectionIds = new Set([
+          ...definition.questions.map((question) => question.section_id),
+          ...definition.practical_tasks.map((task) => task.section_id),
+        ])
+        const lastStep = definition.sections.filter((section) => activeSectionIds.has(section.id)).length
+        setStep(Math.max(0, Math.min(draft.step, lastStep)))
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (active) setPageError("Impossible de charger le formulaire d’entrevue.")
+      })
       .finally(() => {
-        if (active) setDraftReady(true)
+        if (active) setLoading(false)
       })
 
     return () => {
       active = false
     }
-  }, [])
+  }, [resumeDraftId])
+
+  const draftContents = useMemo(() => ({
+    id: draftId,
+    candidate: { candidateId, firstName, lastName, phoneNumber1, phoneNumber2 },
+    answers,
+    practicalTaskAnswers,
+    generalInformationComment,
+    step,
+  }), [draftId, candidateId, firstName, lastName, phoneNumber1, phoneNumber2, answers, practicalTaskAnswers, generalInformationComment, step])
+  const hasDraftContent = hasInterviewDraftContent(draftContents)
 
   useEffect(() => {
-    if (!draftReady || savedLocally || submitting) return
+    if (loading || draftUnavailable || savedLocally || submitting) return
+    if (!draftStarted.current && !hasDraftContent) return
+    draftStarted.current = true
+    scheduleInterviewDraftSave({ ...draftContents, updatedAt: new Date().toISOString() })
+  }, [draftContents, draftUnavailable, hasDraftContent, loading, savedLocally, submitting])
 
-    const saveTimer = window.setTimeout(() => {
-      const candidate = {
-        candidateId,
-        firstName,
-        lastName,
-        phoneNumber1,
-        phoneNumber2,
-      }
-      void Promise.all([saveInterviewDraft({
-        candidate,
-        answers,
-        practicalTaskAnswers,
-        generalInformationComment,
-        step,
-      }), archiveInterviewDraft({
-        candidate,
-        answers,
-        practicalTaskAnswers,
-        generalInformationComment,
-        step,
-      })]).catch(() => undefined)
-    }, 400)
-
-    return () => window.clearTimeout(saveTimer)
-  }, [
-    answers,
-    candidateId,
-    savedLocally,
-    submitting,
-    draftReady,
-    firstName,
-    generalInformationComment,
-    lastName,
-    phoneNumber1,
-    phoneNumber2,
-    practicalTaskAnswers,
-    step,
-  ])
+  useEffect(() => {
+    const savePending = () => void flushInterviewDraft(draftId).catch(() => undefined)
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") savePending()
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
+      savePending()
+    }
+  }, [draftId])
 
   useEffect(() => {
     let active = true
@@ -561,13 +555,13 @@ export default function InterviewForm() {
       phoneNumber1: phoneNumber1.trim(),
       phoneNumber2: phoneNumber2.trim(),
     }
-    const clientSubmissionId = crypto.randomUUID()
     const submittedAnswers = { ...answers }
     if (otherJobDependency && !otherJobSelected) {
       delete submittedAnswers[otherJobDependency.detailId]
     }
     setSubmitting(true)
     try {
+      await flushInterviewDraft(draftId).catch(() => undefined)
       await archiveInterview({
         id: clientSubmissionId,
         candidate,
@@ -583,12 +577,27 @@ export default function InterviewForm() {
         generalInformationComment: generalInformationComment.trim(),
         createdAt: new Date().toISOString(),
         attempts: 0,
-      })
-      await Promise.allSettled([clearInterviewDraft(), deleteNativeInterviewDraft()])
+      }, draftId)
+      await deleteNativeInterviewDraft(draftId).catch(() => undefined)
       setSavedLocally(true)
       if (navigator.onLine) void syncRecruitment().catch(() => undefined)
     } catch {
       setPageError("Impossible d’enregistrer l’entrevue sur cet appareil. Réessayez.")
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const saveDraftAndExit = async () => {
+    if (submitting) return
+    setPageError("")
+    setSubmitting(true)
+    try {
+      scheduleInterviewDraftSave({ ...draftContents, updatedAt: new Date().toISOString() })
+      await flushInterviewDraft(draftId)
+      navigate("/local-archives")
+    } catch {
+      setPageError("Impossible d’enregistrer le brouillon sur cet appareil. Réessayez.")
     } finally {
       setSubmitting(false)
     }
@@ -674,25 +683,13 @@ export default function InterviewForm() {
             Les réponses de <strong className="text-[#35482e]">{firstName} {lastName}</strong> seront envoyées lorsque le réseau et une session de synchronisation seront disponibles.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
-            <button
-              type="button"
-              onClick={() => {
-                setAnswers({})
-                setPracticalTaskAnswers({})
-                setCandidateId(undefined)
-                setFirstName("")
-                setLastName("")
-                setPhoneNumber1("")
-                setPhoneNumber2("")
-                setGeneralInformationComment("")
-                setStep(0)
-                setFieldErrors({})
-                setSavedLocally(false)
-              }}
+            <Link
+              to="/interviews/new"
+              replace
               className="rounded-xl bg-[#4f7818] px-6 py-3 text-sm font-extrabold text-white transition hover:bg-[#416414]"
             >
               Nouvelle entrevue
-            </button>
+            </Link>
             <Link to="/" className="rounded-xl border border-[#d7e1d0] px-6 py-3 text-sm font-bold text-[#53634e] hover:bg-[#f7faf5]">
               Retour à l’accueil
             </Link>
@@ -733,6 +730,13 @@ export default function InterviewForm() {
             <div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-4 border-[#dce7d3] border-t-[#5d861b]" />
             <p className="font-semibold text-[#687565]">Chargement du formulaire…</p>
           </div>
+        ) : draftUnavailable ? (
+          <div className="rounded-3xl border border-[#dfe8d8] bg-white p-8 text-center shadow-sm">
+            <h1 className="text-xl font-black">Ce brouillon n’est plus disponible</h1>
+            <Link to="/local-archives" className="mt-6 inline-block rounded-xl bg-[#4f7818] px-5 py-3 text-sm font-bold text-white">
+              Retour aux archives
+            </Link>
+          </div>
         ) : questions.length === 0 && practicalTasks.length === 0 ? (
           <div className="rounded-3xl border border-red-200 bg-white p-8 text-center shadow-sm">
             <h1 className="text-xl font-black text-[#24351e]">Le formulaire n’est pas disponible</h1>
@@ -768,6 +772,7 @@ export default function InterviewForm() {
                       selectedName={candidateId !== undefined ? `${firstName} ${lastName}`.trim() : undefined}
                       selectedCandidateId={candidateId}
                       showFacePhotos
+                      searchByNumber
                       onSelect={selectCandidate}
                       onClear={clearCandidateSelection}
                     />
@@ -893,6 +898,16 @@ export default function InterviewForm() {
                 {submitting ? "Enregistrement…" : step === totalSteps - 1 ? "Terminer l’entrevue" : "Continuer →"}
               </button>
             </div>
+            {hasDraftContent && (
+              <button
+                type="button"
+                onClick={() => void saveDraftAndExit()}
+                disabled={submitting}
+                className="mt-3 rounded-xl border border-[#d7e1d0] bg-white px-4 py-3 text-sm font-bold text-[#486718] hover:bg-[#f7faf5] disabled:opacity-50"
+              >
+                Enregistrer le brouillon et quitter
+              </button>
+            )}
           </form>
         )}
       </div>

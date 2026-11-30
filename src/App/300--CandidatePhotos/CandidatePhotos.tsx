@@ -11,6 +11,7 @@ import { syncRecruitment } from "../../offline/syncRecruitment"
 import { archiveCandidatePhotos } from "../../native/nativeArchive"
 
 const PHOTO_LABELS = ["Photo de face", "Photo 2", "Photo 3", "Photo 4"]
+const platform = Capacitor.getPlatform()
 
 export default function CandidatePhotos() {
   const [selectedCandidate, setSelectedCandidate] = useState<RosterCandidate>()
@@ -19,6 +20,7 @@ export default function CandidatePhotos() {
   const [photoSlots, setPhotoSlots] = useState<(Blob | null)[]>(() => PHOTO_LABELS.map(() => null))
   const [cameraSlot, setCameraSlot] = useState<number | null>(null)
   const [capturing, setCapturing] = useState(false)
+  const [cameraReady, setCameraReady] = useState(false)
   const [cameraError, setCameraError] = useState("")
   const [message, setMessage] = useState("")
   const [pendingUploads, setPendingUploads] = useState<PendingCandidatePhotos[]>([])
@@ -54,7 +56,7 @@ export default function CandidatePhotos() {
     async function startPreview() {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          video: { facingMode: { exact: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
           audio: false,
         })
         if (cancelled) {
@@ -63,8 +65,12 @@ export default function CandidatePhotos() {
         }
         streamRef.current = stream
         if (videoRef.current) videoRef.current.srcObject = stream
-      } catch {
-        if (!cancelled) setCameraError("La caméra intégrée n’est pas disponible. Utilisez le bouton de caméra de l’appareil.")
+      } catch (error) {
+        if (!cancelled) {
+          setCameraError(error instanceof DOMException && error.name === "NotAllowedError"
+            ? "Autorisez l’accès à la caméra dans les paramètres de l’appareil."
+            : "La caméra arrière n’est pas disponible.")
+        }
       }
     }
     void startPreview()
@@ -80,6 +86,7 @@ export default function CandidatePhotos() {
     streamRef.current?.getTracks().forEach((track) => track.stop())
     setCameraSlot(null)
     setCameraError("")
+    setCameraReady(false)
   }
 
   const setPhoto = (slot: number, photo: Blob | null) => {
@@ -109,7 +116,8 @@ export default function CandidatePhotos() {
 
   const openCamera = async (slot: number) => {
     if (slot < 0 || capturing || saving) return
-    if (!Capacitor.isNativePlatform()) {
+    // On Android the system camera intent ignores CameraDirection.Rear.
+    if (platform !== "ios") {
       setCameraSlot(slot)
       return
     }
@@ -316,20 +324,22 @@ export default function CandidatePhotos() {
             <button type="button" onClick={closeCamera} className="rounded-full bg-white/15 px-4 py-2 font-bold">Fermer</button>
           </div>
           <div className="relative min-h-0 flex-1 overflow-hidden bg-[#101010]">
-            <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-contain" />
+            <video ref={videoRef} autoPlay playsInline muted onPlaying={() => setCameraReady(true)} className="h-full w-full object-contain" />
             {cameraError && <div className="absolute inset-0 grid place-items-center p-8 text-center text-lg font-bold">{cameraError}</div>}
           </div>
           <div className="flex items-center justify-center gap-6 px-5 py-5 sm:py-7">
             {cameraError ? (
-              <button type="button" onClick={() => fileInputRef.current?.click()} className="rounded-2xl bg-white px-7 py-4 text-lg font-black text-black">Ouvrir la caméra</button>
+              <button type="button" onClick={() => fileInputRef.current?.click()} className="rounded-2xl bg-white px-7 py-4 text-lg font-black text-black">
+                {platform === "android" ? "Choisir une photo" : "Ouvrir la caméra"}
+              </button>
             ) : (
-              <button type="button" onClick={takePhoto} aria-label="Prendre la photo" className="h-20 w-20 rounded-full border-8 border-white bg-[#d95726] shadow-[0_0_0_3px_rgba(255,255,255,0.35)]" />
+              <button type="button" onClick={takePhoto} disabled={!cameraReady} aria-label="Prendre la photo" className="h-20 w-20 rounded-full border-8 border-white bg-[#d95726] shadow-[0_0_0_3px_rgba(255,255,255,0.35)] disabled:opacity-50" />
             )}
           </div>
         </div>
       )}
 
-      <input ref={fileInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => { addFiles(event.target.files); closeCamera() }} />
+      <input ref={fileInputRef} type="file" accept="image/*" capture={platform === "android" ? undefined : "environment"} className="hidden" onChange={(event) => { addFiles(event.target.files); closeCamera() }} />
     </main>
   )
 }

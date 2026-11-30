@@ -2,6 +2,7 @@ import { Directory, Filesystem } from "@capacitor/filesystem"
 import { createInterview, needsCandidateLink, type AnswerValue, type CandidateDetails, type PracticalTaskAnswers } from "../api/candidateInterviews"
 import { uploadCandidatePhotos } from "../api/candidatePhotos"
 import { SignInRequired } from "../api/recruitmentSession"
+import { rememberSyncedCandidateNumber } from "../offline/candidateRosterCache"
 import { isNativeArchiveAvailable, listNativePackages, updateNativePackageStatus } from "./nativeArchive"
 
 type InterviewPayload = {
@@ -71,6 +72,9 @@ export async function syncNativeArchive(queuedIds: Set<string>) {
         candidateName: payload.candidateName,
         photos,
       })
+      if (payload.assignNumber && payload.candidateId !== undefined) {
+        await rememberSyncedCandidateNumber(payload.candidateId, payload.candidateNumber)
+      }
       await updateNativePackageStatus(record.id, "synced")
     } catch (error) {
       if (error instanceof SignInRequired) {

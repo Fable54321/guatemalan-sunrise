@@ -2,10 +2,12 @@ import { Capacitor } from "@capacitor/core"
 import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from "@capacitor-community/sqlite"
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem"
 import type { AnswerValue, CandidateDetails, PracticalTaskAnswers } from "../api/candidateInterviews"
+import { LEGACY_INTERVIEW_DRAFT_ID, type InterviewDraft } from "../offline/interviewDb"
 
 const DATABASE_NAME = "vegibec_recruitment"
-const ARCHIVE_ROOT = "VegibecRecruitment"
-const CURRENT_DRAFT_ID = "current-interview-draft"
+const ARCHIVE_ROOT = "Recrutement Vegibec"
+const LEGACY_ARCHIVE_ROOT = "VegibecRecruitment"
+const LEGACY_NATIVE_DRAFT_ID = "current-interview-draft"
 const sqlite = new SQLiteConnection(CapacitorSQLite)
 
 export type NativePackageStatus = "draft" | "pending" | "syncing" | "synced" | "failed"
@@ -72,14 +74,26 @@ const safeSegment = (value: string) => value
   .normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "")
   .replace(/[^a-zA-Z0-9_-]+/g, "-")
-  .replace(/^-+|-+$/g, "") || "candidate"
+  .replace(/^-+|-+$/g, "")
 
-const packageDirectory = (createdAt: string, candidateNumber: string, id: string) => [
-  ARCHIVE_ROOT,
+const packageDirectory = (createdAt: string, candidateNumber: string, id: string, legacy = false) => [
+  legacy ? LEGACY_ARCHIVE_ROOT : ARCHIVE_ROOT,
   createdAt.slice(0, 10),
-  `candidate-${safeSegment(candidateNumber)}`,
+  legacy ? `candidate-${safeSegment(candidateNumber) || "candidate"}` : `Candidat-${safeSegment(candidateNumber) || "sans-numero"}`,
   id,
 ].join("/")
+
+async function resolveManifestPath(path: string, legacyPath: string) {
+  for (const existingPath of [path, legacyPath]) {
+    try {
+      await Filesystem.stat({ path: existingPath, directory: Directory.Documents })
+      return existingPath
+    } catch {
+      // Try the other layout for saves created before the folder names were translated.
+    }
+  }
+  return path
+}
 
 async function ensureDirectory(path: string, directory: Directory) {
   await Filesystem.mkdir({ path, directory, recursive: true }).catch(() => undefined)
@@ -171,68 +185,79 @@ export async function updateArchivedInterviewCandidate(record: NativePackageReco
     lastError: null,
   }
   const directory = packageDirectory(record.createdAt, record.candidateNumber, record.id)
-  await writeRecoveryManifest(`${directory}/interview.json`, { ...updated, payload })
+  const legacyDirectory = packageDirectory(record.createdAt, record.candidateNumber, record.id, true)
+  const path = await resolveManifestPath(`${directory}/interview.json`, `${legacyDirectory}/interview.json`)
+  await writeRecoveryManifest(path, { ...updated, payload })
   await upsertPackage(updated)
 }
 
-export async function archiveInterviewDraft(input: {
-  candidate: CandidateDetails
-  answers: Record<number, AnswerValue>
-  practicalTaskAnswers: PracticalTaskAnswers
-  generalInformationComment: string
-  step: number
-}) {
+const nativeDraftId = (id: string) =>
+  id === LEGACY_INTERVIEW_DRAFT_ID ? LEGACY_NATIVE_DRAFT_ID : `draft-${id}`
+
+function draftManifestPath(id: string) {
+  const isLegacyDraft = id === LEGACY_INTERVIEW_DRAFT_ID
+  const path = `${ARCHIVE_ROOT}/Brouillons/${isLegacyDraft ? "En-cours" : safeSegment(id)}/interview.json`
+  const legacyPath = `${LEGACY_ARCHIVE_ROOT}/drafts/${isLegacyDraft ? "current" : safeSegment(id)}/interview.json`
+  return resolveManifestPath(path, legacyPath)
+}
+
+export async function archiveInterviewDraft(input: InterviewDraft) {
   if (!isNativeArchiveAvailable()) return
-  const now = new Date().toISOString()
   const candidateName = `${input.candidate.firstName} ${input.candidate.lastName}`.trim()
-  const payload = { ...input, updatedAt: now }
   const record: NativePackageRecord = {
-    id: CURRENT_DRAFT_ID,
+    id: nativeDraftId(input.id),
     kind: "interview",
     candidateNumber: input.candidate.candidateNumber ?? "",
     candidateName,
     status: "draft",
-    payloadJson: JSON.stringify(payload),
+    payloadJson: JSON.stringify(input),
     filePathsJson: "[]",
-    createdAt: now,
-    updatedAt: now,
+    createdAt: input.updatedAt,
+    updatedAt: input.updatedAt,
     syncedAt: null,
     lastError: null,
     serverId: null,
   }
   await upsertPackage(record)
-  await writeRecoveryManifest(`${ARCHIVE_ROOT}/drafts/current/interview.json`, {
+  await writeRecoveryManifest(await draftManifestPath(input.id), {
     ...record,
-    payload,
+    payload: input,
   })
 }
 
-export async function deleteNativeInterviewDraft() {
+export async function deleteNativeInterviewDraft(id: string) {
   if (!isNativeArchiveAvailable()) return
   const connection = await database()
-  await connection.run("DELETE FROM local_packages WHERE id = ?", [CURRENT_DRAFT_ID])
+  await connection.run("DELETE FROM local_packages WHERE id = ? AND status = 'draft'", [nativeDraftId(id)])
   await Filesystem.deleteFile({
-    path: `${ARCHIVE_ROOT}/drafts/current/interview.json`,
+    path: await draftManifestPath(id),
     directory: Directory.Documents,
   }).catch(() => undefined)
 }
 
-export async function getNativeInterviewDraft() {
+export function readNativeInterviewDraft(record: NativePackageRecord): InterviewDraft | null {
+  if (record.status !== "draft" || record.kind !== "interview") return null
+  const id = record.id === LEGACY_NATIVE_DRAFT_ID ? LEGACY_INTERVIEW_DRAFT_ID : record.id.slice("draft-".length)
+  if (record.id !== nativeDraftId(id)) return null
+
+  try {
+    const payload = JSON.parse(record.payloadJson) as InterviewDraft
+    return { ...payload, id, updatedAt: record.updatedAt }
+  } catch {
+    return null
+  }
+}
+
+export async function getNativeInterviewDraft(id: string) {
   if (!isNativeArchiveAvailable()) return null
   const connection = await database()
   const result = await connection.query(
-    "SELECT payload_json AS payloadJson FROM local_packages WHERE id = ? LIMIT 1",
-    [CURRENT_DRAFT_ID],
+    "SELECT payload_json AS payloadJson FROM local_packages WHERE id = ? AND status = 'draft' LIMIT 1",
+    [nativeDraftId(id)],
   )
   const row = result.values?.[0] as { payloadJson?: string } | undefined
   if (!row?.payloadJson) return null
-  return JSON.parse(row.payloadJson) as {
-    candidate: CandidateDetails
-    answers: Record<number, AnswerValue>
-    practicalTaskAnswers: PracticalTaskAnswers
-    generalInformationComment: string
-    step: number
-  }
+  return { ...JSON.parse(row.payloadJson) as InterviewDraft, id }
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer) {

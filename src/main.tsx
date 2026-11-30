@@ -28,6 +28,10 @@ const router = createBrowserRouter(
           element: <InterviewForm />
         },
         {
+          path: "interviews/drafts/:draftId",
+          element: <InterviewForm />
+        },
+        {
           path: "candidate-photos",
           element: <CandidatePhotos />
         },

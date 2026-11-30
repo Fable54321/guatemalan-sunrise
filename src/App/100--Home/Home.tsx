@@ -69,7 +69,7 @@ const Home = () => (
             <p className=" grid h-12 w-12 place-items-center rounded-2xl bg-[#edf3e7] text-2xl">
               ✎
             </p>
-            <p className="block text-xl font-black tracking-tight sm:text-4xl">
+            <p className="block text-xl font-black tracking-tight sm:text-3xl">
               Prise de notes
             </p>
           </Link>
