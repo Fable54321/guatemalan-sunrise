@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom"
+import { Link, useLocation, useNavigate, useOutletContext, useParams } from "react-router-dom"
 import CandidatePicker from "../CandidatePicker"
 import type { RosterCandidate } from "../../api/candidateRoster"
 import {
@@ -332,6 +332,7 @@ export default function InterviewFormRoute() {
 
 function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
   const navigate = useNavigate()
+  const interviewHeader = useOutletContext<HTMLDivElement | null>()
   const [draftId] = useState(() => resumeDraftId ?? crypto.randomUUID())
   const [clientSubmissionId] = useState(() => draftId === LEGACY_INTERVIEW_DRAFT_ID ? crypto.randomUUID() : draftId)
   const draftStarted = useRef(resumeDraftId !== undefined)
@@ -489,6 +490,7 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
     return String(left.field.id).localeCompare(String(right.field.id))
   })
   const totalSteps = sections.length + 1
+  const selectedName = candidateId === undefined ? undefined : `${firstName} ${lastName}`.trim()
  
 
   const validateInterview = () => {
@@ -761,23 +763,23 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
          
             </section>
 
-            {step === 0 ? (
-              <section className="rounded-2xl border border-[#dfe8d8] bg-white p-6 shadow-[0_18px_50px_rgba(43,70,28,0.06)] sm:p-8">
-
-
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <div className="sm:col-span-2">
+            {(step === 0 || selectedName) && (
+              <section className={step === 0 ? "rounded-2xl border border-[#dfe8d8] bg-white p-6 shadow-[0_18px_50px_rgba(43,70,28,0.06)] sm:p-8" : undefined}>
+                <div className={step === 0 ? "grid gap-5 sm:grid-cols-2" : undefined}>
+                  <div className={selectedName && interviewHeader ? "hidden" : "sm:col-span-2"}>
                     <CandidatePicker
                       online={isOnline}
-                      selectedName={candidateId !== undefined ? `${firstName} ${lastName}`.trim() : undefined}
+                      selectedName={selectedName}
                       selectedCandidateId={candidateId}
                       showFacePhotos
                       searchByNumber
+                      selectionHeader={interviewHeader}
+                      canClearSelection={step === 0}
                       onSelect={selectCandidate}
                       onClear={clearCandidateSelection}
                     />
                   </div>
-                  {candidateId === undefined && (
+                  {step === 0 && candidateId === undefined && (
                     <>
                       <CandidateInput
                         id="candidate-first-name"
@@ -803,7 +805,7 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
                       />
                     </>
                   )}
-                  <CandidateInput
+                  {step === 0 && <CandidateInput
                     id="candidate-phone-1"
                     label="Téléphone 1"
                     value={phoneNumber1}
@@ -814,8 +816,8 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
                     autoComplete="tel"
                     placeholder="Ex. +502 5555 1234"
                     maxLength={30}
-                  />
-                  <CandidateInput
+                  />}
+                  {step === 0 && <CandidateInput
                     id="candidate-phone-2"
                     label="Téléphone 2 (facultatif)"
                     value={phoneNumber2}
@@ -825,10 +827,11 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
                     autoComplete="tel"
                     placeholder="Deuxième numéro"
                     maxLength={30}
-                  />
+                  />}
                 </div>
               </section>
-            ) : (
+            )}
+            {step > 0 && (
               <div className="space-y-2">
                 {currentFields.map((item) => item.kind === "question" ? (
                   <QuestionField

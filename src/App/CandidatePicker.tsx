@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import type { RosterCandidate } from "../api/candidateRoster"
 import { SignInRequired, signInForSync } from "../api/recruitmentSession"
 import { getPendingCandidatePhotos, subscribeToPendingCandidatePhotos } from "../offline/candidatePhotoDb"
@@ -16,6 +17,8 @@ export default function CandidatePicker({
   selectedCandidateId,
   showFacePhotos = false,
   searchByNumber = false,
+  selectionHeader,
+  canClearSelection = true,
   onSelect,
   onClear,
 }: {
@@ -24,6 +27,8 @@ export default function CandidatePicker({
   selectedCandidateId?: number
   showFacePhotos?: boolean
   searchByNumber?: boolean
+  selectionHeader?: HTMLElement | null
+  canClearSelection?: boolean
   onSelect: (candidate: RosterCandidate) => void
   onClear: () => void
 }) {
@@ -165,24 +170,32 @@ export default function CandidatePicker({
   if (selectedName) {
     const selectedCandidate = roster.find((candidate) => candidate.id === selectedCandidateId)
     const selectedNumber = searchByNumber ? selectedCandidate?.candidate_number : undefined
-    return (
-      <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#bfd49f] bg-[#eaf4db] px-4 py-3.5 sm:px-5">
+    const selection = (
+      <div
+        role={selectionHeader ? "group" : undefined}
+        aria-label={selectionHeader ? "Candidat sélectionné" : undefined}
+        className={selectionHeader
+          ? "mt-2 flex items-center justify-between gap-4 border-t border-[#dce7d3] pt-2"
+          : "flex items-center justify-between gap-4 rounded-2xl border border-[#bfd49f] bg-[#eaf4db] px-4 py-3.5 sm:px-5"}
+      >
         <div className="flex min-w-0 items-center gap-3">
           {showFacePhotos && (
             <CandidateFacePhoto
               candidateId={selectedCandidateId}
               photoUrl={selectedCandidate?.first_photo_url}
               online={online}
-              className="h-14 w-14 shrink-0 rounded-xl"
+              className={selectionHeader ? "size-11 shrink-0 rounded-full sm:size-12" : "h-14 w-14 shrink-0 rounded-xl"}
             />
           )}
           <div className="min-w-0">
-            <p className="text-xs font-bold text-[#486718]">Candidat sélectionné</p>
-            <p className="mt-1 text-xl font-black leading-tight break-words text-[#24351e] sm:text-2xl">{selectedName}</p>
+            {!selectionHeader && <p className="text-xs font-bold text-[#486718]">Candidat sélectionné</p>}
+            <p className={selectionHeader
+              ? "break-words text-lg leading-tight font-black text-[#24351e] sm:text-xl"
+              : "mt-1 text-xl font-black leading-tight break-words text-[#24351e] sm:text-2xl"}>{selectedName}</p>
             {selectedNumber && <p className="text-sm font-bold text-[#486718]">Nº {selectedNumber}</p>}
           </div>
         </div>
-        <button
+        {canClearSelection && <button
           ref={clearButtonRef}
           type="button"
           aria-label="Annuler la sélection du candidat"
@@ -195,9 +208,10 @@ export default function CandidatePicker({
           <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <path d="m6 6 12 12M18 6 6 18" />
           </svg>
-        </button>
+        </button>}
       </div>
     )
+    return selectionHeader ? createPortal(selection, selectionHeader) : selection
   }
 
   return (

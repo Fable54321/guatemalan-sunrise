@@ -1,9 +1,5 @@
 import { useEffect, useState } from "react"
 import { Link, Outlet } from "react-router-dom"
-import {
-  getPendingInterviews,
-  subscribeToPendingInterviews,
-} from "../../offline/interviewDb"
 import { warmInterviewQuestionsCache } from "../../offline/interviewQuestionsCache"
 import { App as CapacitorApp } from "@capacitor/app"
 import { Capacitor, type PluginListenerHandle } from "@capacitor/core"
@@ -17,7 +13,7 @@ function syncInBackground() {
 }
 
 function App() {
-  const [savedInterviewCount, setSavedInterviewCount] = useState(0)
+  const [interviewHeader, setInterviewHeader] = useState<HTMLDivElement | null>(null)
 
   useEffect(() => {
     syncInBackground()
@@ -52,17 +48,6 @@ function App() {
     }
   }, [])
 
-  useEffect(() => {
-    const refreshSavedInterviewCount = () => {
-      void getPendingInterviews()
-        .then((interviews) => setSavedInterviewCount(interviews.length))
-        .catch(() => undefined)
-    }
-
-    refreshSavedInterviewCount()
-    return subscribeToPendingInterviews(refreshSavedInterviewCount)
-  }, [])
-
   return (
     <>
       <header className="sticky top-0 z-50 border-b border-[#dce7d3] bg-white/95 px-5 py-3 text-[#24351e] shadow-sm backdrop-blur sm:px-8">
@@ -70,10 +55,10 @@ function App() {
           <Link to="/" className="text-sm font-black tracking-tight transition hover:text-[#4f7818] sm:text-base">
             Recrutement
           </Link>
-     
         </div>
+        <div ref={setInterviewHeader} className="mx-auto max-w-3xl empty:hidden" />
       </header>
-      <Outlet />
+      <Outlet context={interviewHeader} />
     </>
   )
 }
