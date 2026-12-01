@@ -23,6 +23,7 @@ import {
   archiveInterview,
   deleteNativeInterviewDraft,
 } from "../../native/nativeArchive"
+import { formatGuatemalaPhone, isValidGuatemalaPhone } from "../../utils/phoneNumbers"
 
 const sectionLabels: Record<string, { title: string; eyebrow: string }> = {
   group_meeting: { title: "Rencontre de groupe", eyebrow: "" },
@@ -35,9 +36,6 @@ const sectionLabels: Record<string, { title: string; eyebrow: string }> = {
 
 const isEmpty = (value: AnswerValue | undefined) =>
   value === undefined || (typeof value === "string" && value.trim() === "")
-
-const isValidPhone = (phone: string) =>
-  phone.trim().length <= 30 && (phone.match(/\d/g)?.length ?? 0) >= 7
 
 const normalizeQuestionText = (text: string) =>
   text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase()
@@ -285,6 +283,7 @@ function CandidateInput({
   value,
   error,
   onChange,
+  onBlur,
   required = false,
   type = "text",
   autoComplete,
@@ -297,6 +296,7 @@ function CandidateInput({
   value: string
   error?: string
   onChange: (value: string) => void
+  onBlur?: () => void
   required?: boolean
   type?: "text" | "tel"
   autoComplete?: string
@@ -318,6 +318,7 @@ function CandidateInput({
         maxLength={maxLength}
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
         placeholder={placeholder}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : undefined}
@@ -391,8 +392,8 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
         setCandidateId(draft.candidate.candidateId)
         setFirstName(draft.candidate.firstName)
         setLastName(draft.candidate.lastName)
-        setPhoneNumber1(draft.candidate.phoneNumber1)
-        setPhoneNumber2(draft.candidate.phoneNumber2)
+        setPhoneNumber1(formatGuatemalaPhone(draft.candidate.phoneNumber1))
+        setPhoneNumber2(formatGuatemalaPhone(draft.candidate.phoneNumber2))
         setGeneralInformationComment(draft.generalInformationComment ?? "")
         setAnswers(draft.answers)
         setPracticalTaskAnswers(draft.practicalTaskAnswers ?? {})
@@ -510,10 +511,10 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
     }
     if (!phoneNumber1.trim()) {
       errors.phone_number_1 = "Entrez le numéro de téléphone principal."
-    } else if (!isValidPhone(phoneNumber1)) {
+    } else if (!isValidGuatemalaPhone(phoneNumber1)) {
       errors.phone_number_1 = "Entrez un numéro de téléphone valide."
     }
-    if (phoneNumber2.trim() && !isValidPhone(phoneNumber2)) {
+    if (phoneNumber2.trim() && !isValidGuatemalaPhone(phoneNumber2)) {
       errors.phone_number_2 = "Entrez un numéro de téléphone valide."
     }
     let firstInvalidStep = Object.keys(errors).length ? 0 : totalSteps
@@ -561,8 +562,8 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
       candidateId,
       firstName: firstName.trim(),
       lastName: lastName.trim(),
-      phoneNumber1: phoneNumber1.trim(),
-      phoneNumber2: phoneNumber2.trim(),
+      phoneNumber1: formatGuatemalaPhone(phoneNumber1),
+      phoneNumber2: formatGuatemalaPhone(phoneNumber2),
     }
     const submittedAnswers = { ...answers }
     if (otherJobDependency && !otherJobSelected) {
@@ -723,8 +724,8 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
     setCandidateId(candidate.id)
     setFirstName(candidate.name)
     setLastName(candidate.surname)
-    setPhoneNumber1(candidate.phone_number_1 ?? "")
-    setPhoneNumber2(candidate.phone_number_2 ?? "")
+    setPhoneNumber1(formatGuatemalaPhone(candidate.phone_number_1))
+    setPhoneNumber2(formatGuatemalaPhone(candidate.phone_number_2))
     setFieldErrors({})
   }
 
@@ -908,6 +909,7 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
                     value={phoneNumber1}
                     error={fieldErrors.phone_number_1}
                     onChange={(value) => updateCandidateField("phone_number_1", value, setPhoneNumber1)}
+                    onBlur={() => setPhoneNumber1((value) => formatGuatemalaPhone(value))}
                     required
                     type="tel"
                     autoComplete="tel"
@@ -920,6 +922,7 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
                     value={phoneNumber2}
                     error={fieldErrors.phone_number_2}
                     onChange={(value) => updateCandidateField("phone_number_2", value, setPhoneNumber2)}
+                    onBlur={() => setPhoneNumber2((value) => formatGuatemalaPhone(value))}
                     type="tel"
                     autoComplete="tel"
                     placeholder="Deuxième numéro"

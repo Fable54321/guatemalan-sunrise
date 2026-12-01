@@ -1,4 +1,5 @@
 import { recruitmentRequest } from "./recruitmentSession"
+import { formatGuatemalaPhone } from "../utils/phoneNumbers"
 
 export type AnswerType = "boolean" | "integer" | "rating" | "select" | "text"
 
@@ -127,8 +128,8 @@ export async function createInterview(
       candidate_id: candidate.candidateId,
       first_name: candidate.firstName,
       last_name: candidate.lastName,
-      phone_number_1: candidate.phoneNumber1,
-      phone_number_2: candidate.phoneNumber2,
+      phone_number_1: formatGuatemalaPhone(candidate.phoneNumber1),
+      phone_number_2: formatGuatemalaPhone(candidate.phoneNumber2),
       general_information_comment: comment,
       client_submission_id: clientSubmissionId,
       answers: [
