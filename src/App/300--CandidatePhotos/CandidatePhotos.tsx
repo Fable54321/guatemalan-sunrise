@@ -399,7 +399,7 @@ export default function CandidatePhotos() {
         </section>
 
         <button type="button" disabled={saving || loadingGallery} onClick={() => void saveAndContinue()} className="mt-6 w-full rounded-2xl bg-[#24351e] px-6 py-5 text-xl font-black text-white shadow-lg disabled:opacity-45">
-          {saving ? "Enregistrement…" : "Candidat suivant →"}
+          {saving ? "Enregistrement…" : "Enregistrer →"}
         </button>
       </div>
 

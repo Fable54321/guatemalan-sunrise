@@ -334,7 +334,7 @@ export default function CandidatePicker({
                         className="h-14 w-14 shrink-0 rounded-lg"
                       />
                     )}
-                    <span>{candidate.name} {candidate.surname}</span>
+                    <span>{candidate.surname} {candidate.name}</span>
                   </div>
                   {candidate.candidate_number && <span className="text-xl font-bold text-[#64715f]">Nº {candidate.candidate_number}</span>}
                 </li>
