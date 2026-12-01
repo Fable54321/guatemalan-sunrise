@@ -10,6 +10,8 @@ import { getCachedCandidateRoster } from "../../offline/interviewDb"
 import { rememberCandidateFacePhoto } from "../../offline/candidateFacePhotos"
 import { syncRecruitment } from "../../offline/syncRecruitment"
 import { archiveCandidatePhotos, listArchivedCandidatePhotoBatches } from "../../native/nativeArchive"
+import { rememberNearbyFacePhoto } from "../../offline/nearbyPhotoDb"
+import { pumpNearbyPhotos } from "../../offline/nearbyPhotoSync"
 
 const PHOTO_LABELS = ["Photo de face", "Photo 2", "Photo 3", "Photo 4"]
 const platform = Capacitor.getPlatform()
@@ -243,7 +245,18 @@ export default function CandidatePhotos() {
       await archiveCandidatePhotos(upload)
       await queueCandidatePhotos({ ...upload, createdAt: new Date().toISOString() })
       if (candidateId !== undefined && !hasSavedPhotos && facePhoto) {
-        await rememberCandidateFacePhoto(candidateId, facePhoto).catch(() => undefined)
+        const thumbnail = await rememberCandidateFacePhoto(candidateId, facePhoto).catch(() => null)
+        if (thumbnail) {
+          await rememberNearbyFacePhoto({
+            id: upload.id,
+            candidateId,
+            candidateNumber: number,
+            candidateName: name,
+            createdAt: new Date().toISOString(),
+            photo: thumbnail,
+          })
+          void pumpNearbyPhotos()
+        }
       }
     } catch {
       setMessage("Impossible de sauvegarder les photos sur cet appareil.")

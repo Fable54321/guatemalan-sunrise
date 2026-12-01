@@ -5,6 +5,7 @@ import { App as CapacitorApp } from "@capacitor/app"
 import { Capacitor, type PluginListenerHandle } from "@capacitor/core"
 import { Network } from "@capacitor/network"
 import { syncRecruitment } from "../../offline/syncRecruitment"
+import { initializeNearbyPhotoSync } from "../../offline/nearbyPhotoSync"
 
 function syncInBackground() {
   if (!navigator.onLine) return
@@ -17,6 +18,7 @@ function App() {
 
   useEffect(() => {
     syncInBackground()
+    void initializeNearbyPhotoSync().catch(() => undefined)
     window.addEventListener("online", syncInBackground)
     return () => window.removeEventListener("online", syncInBackground)
   }, [])

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { getCachedCandidateFacePhoto } from "../offline/interviewDb"
+import { subscribeToCandidateFacePhotos } from "../offline/candidateFacePhotos"
 
 export default function CandidateFacePhoto({
   candidateId,
@@ -16,7 +17,10 @@ export default function CandidateFacePhoto({
 }) {
   const [localPhoto, setLocalPhoto] = useState<{ candidateId: number; url: string }>()
   const [failed, setFailed] = useState<string[]>([])
+  const [revision, setRevision] = useState(0)
   const localUrl = localPhoto?.candidateId === candidateId ? localPhoto?.url : undefined
+
+  useEffect(() => subscribeToCandidateFacePhotos(() => setRevision((value) => value + 1)), [])
 
   useEffect(() => {
     if (candidateId === undefined) return
@@ -31,7 +35,7 @@ export default function CandidateFacePhoto({
       active = false
       if (url) URL.revokeObjectURL(url)
     }
-  }, [candidateId])
+  }, [candidateId, revision])
 
   const sources = online ? [photoUrl, localUrl] : [localUrl, photoUrl]
   const source = sources.find((url) => url && !failed.includes(url))

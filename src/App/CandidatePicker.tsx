@@ -7,6 +7,8 @@ import { refreshCandidateRoster } from "../offline/candidateRosterCache"
 import { getCachedCandidateRoster } from "../offline/interviewDb"
 import { syncRecruitment } from "../offline/syncRecruitment"
 import CandidateFacePhoto from "./CandidateFacePhoto"
+import { getNearbyFacePhotoCandidateIds, subscribeToNearbyFacePhotos } from "../offline/nearbyPhotoDb"
+import { subscribeToCandidateFacePhotos } from "../offline/candidateFacePhotos"
 
 const normalize = (text: string) =>
   text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase()
@@ -76,17 +78,16 @@ export default function CandidatePicker({
   }, [online])
 
   useEffect(() => {
-    if (!searchByNumber) return
     let latestRead = 0
     function loadPendingNumbers() {
       const read = ++latestRead
-      void Promise.all([getPendingCandidatePhotos(), getCachedCandidateRoster()]).then(([uploads, cached]) => {
+      void Promise.all([getPendingCandidatePhotos(), getCachedCandidateRoster(), getNearbyFacePhotoCandidateIds()]).then(([uploads, cached, nearbyIds]) => {
         if (read !== latestRead) return
         const numbers = new Map<number, string>()
-        const photoCandidateIds = new Set<number>()
+        const photoCandidateIds = new Set<number>(nearbyIds)
         for (const upload of uploads) {
           if (upload.candidateId !== undefined) photoCandidateIds.add(upload.candidateId)
-          if (upload.assignNumber && upload.candidateId !== undefined) {
+          if (searchByNumber && upload.assignNumber && upload.candidateId !== undefined) {
             numbers.set(upload.candidateId, upload.candidateNumber)
           }
         }
@@ -96,10 +97,14 @@ export default function CandidatePicker({
       }).catch(() => undefined)
     }
     loadPendingNumbers()
-    const unsubscribe = subscribeToPendingCandidatePhotos(loadPendingNumbers)
+    const unsubscribes = [
+      subscribeToPendingCandidatePhotos(loadPendingNumbers),
+      subscribeToNearbyFacePhotos(loadPendingNumbers),
+      subscribeToCandidateFacePhotos(loadPendingNumbers),
+    ]
     return () => {
       latestRead += 1
-      unsubscribe()
+      unsubscribes.forEach((unsubscribe) => unsubscribe())
     }
   }, [searchByNumber])
 

@@ -1,5 +1,17 @@
 import { cacheCandidateFacePhoto } from "./interviewDb"
 
+const candidateFacePhotosChanged = new EventTarget()
+
+export async function storeCandidateFacePhoto(candidateId: number, photo: Blob) {
+  await cacheCandidateFacePhoto(candidateId, photo)
+  candidateFacePhotosChanged.dispatchEvent(new Event("change"))
+}
+
+export function subscribeToCandidateFacePhotos(listener: () => void) {
+  candidateFacePhotosChanged.addEventListener("change", listener)
+  return () => candidateFacePhotosChanged.removeEventListener("change", listener)
+}
+
 export async function rememberCandidateFacePhoto(candidateId: number, photo: Blob) {
   const image = await createImageBitmap(photo)
   try {
@@ -8,10 +20,11 @@ export async function rememberCandidateFacePhoto(candidateId: number, photo: Blo
     canvas.width = Math.max(1, Math.round(image.width * scale))
     canvas.height = Math.max(1, Math.round(image.height * scale))
     const context = canvas.getContext("2d")
-    if (!context) return
+    if (!context) return null
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
     const thumbnail = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85))
-    if (thumbnail) await cacheCandidateFacePhoto(candidateId, thumbnail)
+    if (thumbnail) await storeCandidateFacePhoto(candidateId, thumbnail)
+    return thumbnail
   } finally {
     image.close()
   }
