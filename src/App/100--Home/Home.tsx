@@ -77,7 +77,7 @@ const Home = () => {
                 </svg>
               </span>
               <span className="flex items-end justify-between gap-4">
-                <span className="text-2xl font-black tracking-tight sm:text-3xl">Photos des candidats</span>
+                <span className="text-2xl font-black tracking-tight sm:text-3xl">Prise de photo</span>
                 <span aria-hidden="true" className="text-2xl text-[#668f20] transition-transform group-hover:translate-x-1">→</span>
               </span>
             </Link>
