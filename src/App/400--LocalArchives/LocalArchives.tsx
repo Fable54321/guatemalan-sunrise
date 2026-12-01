@@ -154,7 +154,7 @@ export default function LocalArchives() {
             </button>
           </form>
         )}
-        {!native && <p className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 font-semibold text-amber-900">Les archives natives seront disponibles dans l’application Android.</p>}
+
         {error && <p role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 font-semibold text-red-800">{error}</p>}
         {message && <p role="status" className="mt-4 font-semibold">{message}</p>}
 
@@ -171,7 +171,7 @@ export default function LocalArchives() {
                       className="flex min-w-0 flex-1 items-center justify-between gap-4 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#668f20]"
                     >
                       <div className="min-w-0">
-                        <p className="break-words font-black">{name || "Brouillon sans nom"}</p>
+                        <p className="wrap-break-word font-black">{name || "Brouillon sans nom"}</p>
                         <p className="mt-1 text-sm text-[#64715f]">Étape {draft.step + 1} · {new Date(draft.updatedAt).toLocaleString("fr-CA")}</p>
                       </div>
                       <span className="shrink-0 rounded-lg bg-[#eaf4db] px-3 py-2 text-sm font-bold text-[#486718]">Reprendre →</span>

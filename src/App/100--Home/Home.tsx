@@ -79,7 +79,7 @@ const Home = () => (
             to="/local-archives"
             className="block rounded-2xl border border-[#dbe5d4] bg-white px-5 py-4 text-center text-lg font-black text-[#35482e] shadow-sm"
           >
-            Archives locales
+            Reprendre une entrevue
           </Link>
         </div>
       </section>

@@ -3,16 +3,18 @@ import {
   deleteNativeInterviewDraft,
   getNativeInterviewDraft,
   isNativeArchiveAvailable,
+  listNativePackages,
   readNativeInterviewDraft,
   type NativePackageRecord,
 } from "../native/nativeArchive"
-import { getInterviewDraft, listInterviewDrafts, removeInterviewDraft, saveInterviewDraft, type InterviewDraft } from "./interviewDb"
+import { getInterviewDraft, getPendingInterviews, listInterviewDrafts, removeInterviewDraft, saveInterviewDraft, type InterviewDraft } from "./interviewDb"
 
 const scheduled = new Map<string, { draft: InterviewDraft; timer: number }>()
 const writing = new Map<string, Promise<void>>()
 
 export function hasInterviewDraftContent(draft: Omit<InterviewDraft, "updatedAt">) {
-  return Boolean(draft.generalInformationComment?.trim())
+  return draft.candidate.candidateId !== undefined
+    || Boolean(draft.generalInformationComment?.trim())
     || Object.keys(draft.answers).length > 0
     || Object.keys(draft.practicalTaskAnswers ?? {}).length > 0
 }
@@ -84,4 +86,20 @@ export async function listResumableInterviewDrafts(archives: NativePackageRecord
   return [...drafts.values()]
     .filter((draft) => !finishedIds.has(draft.id) && hasInterviewDraftContent(draft))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+}
+
+export async function findInterviewDraftForCandidate(candidateId: number) {
+  await flushInterviewDrafts()
+  const [archives, pending] = await Promise.all([
+    isNativeArchiveAvailable() ? listNativePackages().catch(() => []) : Promise.resolve([]),
+    getPendingInterviews().catch(() => []),
+  ])
+  const finishedIds = new Set([
+    ...archives
+      .filter((record) => record.kind === "interview" && record.status !== "draft")
+      .map((record) => record.id),
+    ...pending.map((interview) => interview.clientSubmissionId),
+  ])
+  const drafts = await listResumableInterviewDrafts(archives, finishedIds)
+  return drafts.find((draft) => draft.candidate.candidateId === candidateId) ?? null
 }

@@ -353,9 +353,11 @@ export async function listPendingNativePackages() {
   if (!isNativeArchiveAvailable()) return []
   const connection = await database()
   const result = await connection.query(`
-    SELECT id, kind FROM local_packages WHERE status IN ('pending', 'syncing', 'failed')
+    SELECT id, kind, last_error AS lastError
+    FROM local_packages
+    WHERE status IN ('pending', 'syncing', 'failed')
   `)
-  return (result.values ?? []) as Pick<NativePackageRecord, "id" | "kind">[]
+  return (result.values ?? []) as Pick<NativePackageRecord, "id" | "kind" | "lastError">[]
 }
 
 export function subscribeToPendingNativePackages(listener: () => void) {

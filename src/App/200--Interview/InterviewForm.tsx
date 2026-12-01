@@ -18,7 +18,7 @@ import {
   saveCustomPracticalTask,
   subscribeToPendingInterviews,
 } from "../../offline/interviewDb"
-import { flushInterviewDraft, hasInterviewDraftContent, loadInterviewDraft, scheduleInterviewDraftSave } from "../../offline/interviewDrafts"
+import { deleteInterviewDraft, findInterviewDraftForCandidate, flushInterviewDraft, hasInterviewDraftContent, loadInterviewDraft, scheduleInterviewDraftSave } from "../../offline/interviewDrafts"
 import { getLocalInterviewFormDefinition } from "../../offline/interviewQuestionsCache"
 import { syncRecruitment } from "../../offline/syncRecruitment"
 import {
@@ -727,13 +727,49 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
     })
   }
 
-  const selectCandidate = (candidate: RosterCandidate) => {
+  const selectCandidate = async (candidate: RosterCandidate) => {
+    const existingDraft = await findInterviewDraftForCandidate(candidate.id).catch(() => null)
+    if (existingDraft && existingDraft.id !== draftId) {
+      navigate(`/interviews/drafts/${encodeURIComponent(existingDraft.id)}`, { replace: true })
+      return
+    }
+
     setCandidateId(candidate.id)
     setFirstName(candidate.name)
     setLastName(candidate.surname)
     setPhoneNumber1(candidate.phone_number_1 ?? "")
     setPhoneNumber2(candidate.phone_number_2 ?? "")
     setFieldErrors({})
+  }
+
+  const restartInterview = async () => {
+    if (!resumeDraftId || submitting) return
+    const candidateName = `${firstName} ${lastName}`.trim()
+    const confirmed = window.confirm(
+      `Recommencer l'entrevue${candidateName ? ` de ${candidateName}` : ""}? Le brouillon actuel et toutes ses rÃ©ponses seront supprimÃ©s.`,
+    )
+    if (!confirmed) return
+
+    setSubmitting(true)
+    setPageError("")
+    try {
+      const replacementDraftId = crypto.randomUUID()
+      await deleteInterviewDraft(draftId)
+      scheduleInterviewDraftSave({
+        id: replacementDraftId,
+        candidate: { candidateId, firstName, lastName, phoneNumber1, phoneNumber2 },
+        answers: {},
+        practicalTaskAnswers: {},
+        generalInformationComment: "",
+        step: 0,
+        updatedAt: new Date().toISOString(),
+      })
+      await flushInterviewDraft(replacementDraftId)
+      navigate(`/interviews/drafts/${encodeURIComponent(replacementDraftId)}`, { replace: true })
+    } catch {
+      setPageError("Impossible de recommencer lâ€™entrevue. RÃ©essayez.")
+      setSubmitting(false)
+    }
   }
 
   const clearCandidateSelection = () => {
@@ -854,7 +890,7 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
                       searchByNumber
                       selectionHeader={interviewHeader}
                       canClearSelection={step === 0}
-                      onSelect={selectCandidate}
+                      onSelect={(candidate) => void selectCandidate(candidate)}
                       onClear={clearCandidateSelection}
                     />
                   </div>
@@ -1023,14 +1059,26 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
               </button>
             </div>
             {hasDraftContent && (
-              <button
-                type="button"
-                onClick={() => void saveDraftAndExit()}
-                disabled={submitting}
-                className="mt-3 rounded-xl border border-[#d7e1d0] bg-white px-4 py-3 text-sm font-bold text-[#486718] hover:bg-[#f7faf5] disabled:opacity-50"
-              >
-                Enregistrer le brouillon et quitter
-              </button>
+              <div className="mt-3 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => void saveDraftAndExit()}
+                  disabled={submitting}
+                  className="rounded-xl border border-[#d7e1d0] bg-white px-4 py-3 text-sm font-bold text-[#486718] hover:bg-[#f7faf5] disabled:opacity-50"
+                >
+                  Enregistrer le brouillon et quitter
+                </button>
+                {resumeDraftId && (
+                  <button
+                    type="button"
+                    onClick={() => void restartInterview()}
+                    disabled={submitting}
+                    className="rounded-xl border border-red-200 bg-white px-4 py-3 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                  >
+                    Recommencer lâ€™entrevue
+                  </button>
+                )}
+              </div>
             )}
           </form>
         )}

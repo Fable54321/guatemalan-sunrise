@@ -1,3 +1,4 @@
+import { needsCandidateLink } from "../api/candidateInterviews"
 import { listPendingNativePackages, subscribeToPendingNativePackages } from "../native/nativeArchive"
 import { readPendingCandidateNotes, subscribeToPendingCandidateNotes } from "./candidateNoteDb"
 import { getPendingCandidatePhotos, subscribeToPendingCandidatePhotos } from "./candidatePhotoDb"
@@ -9,9 +10,13 @@ export async function getPendingRecruitmentSync() {
     getPendingCandidatePhotos().catch(() => []),
     listPendingNativePackages().catch(() => []),
   ])
-  const interviewIds = new Set(archives.filter((record) => record.kind === "interview").map((record) => record.id))
+  const interviewIds = new Set(archives
+    .filter((record) => record.kind === "interview" && !needsCandidateLink(record.lastError))
+    .map((record) => record.id))
   for (const interview of interviews) {
-    if (interview.testOnly) interviewIds.delete(interview.clientSubmissionId)
+    if (interview.testOnly || needsCandidateLink(interview.lastError)) {
+      interviewIds.delete(interview.clientSubmissionId)
+    }
     else interviewIds.add(interview.clientSubmissionId)
   }
   const photoIds = new Set(photos.map((upload) => upload.id))
