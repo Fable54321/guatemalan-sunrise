@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react"
 import { Link, useLocation } from "react-router-dom"
-import CandidatePicker from "../CandidatePicker"
-import type { RosterCandidate } from "../../api/candidateRoster"
+
+
 import { SignInRequired, signInForSync } from "../../api/recruitmentSession"
 import { isNativeArchiveAvailable, listNativePackages, type NativePackageRecord } from "../../native/nativeArchive"
-import { getPendingInterviews, subscribeToPendingInterviews, type InterviewDraft, type PendingInterview } from "../../offline/interviewDb"
+import { getPendingInterviews, subscribeToPendingInterviews, type InterviewDraft, } from "../../offline/interviewDb"
 import { deleteInterviewDraft, flushInterviewDrafts, listResumableInterviewDrafts } from "../../offline/interviewDrafts"
 import { refreshCandidateRoster } from "../../offline/candidateRosterCache"
 import { warmInterviewQuestionsCache } from "../../offline/interviewQuestionsCache"
 import { syncRecruitment } from "../../offline/syncRecruitment"
-import { findInterviewsNeedingCandidate, repairInterviewCandidate } from "../../offline/repairInterviewCandidate"
+
 import { readPendingCandidateNotes } from "../../offline/candidateNoteDb"
 
 const statusLabels: Record<string, string> = {
@@ -23,7 +23,7 @@ export default function LocalArchives() {
   const location = useLocation()
   const [records, setRecords] = useState<NativePackageRecord[]>([])
   const [drafts, setDrafts] = useState<InterviewDraft[]>([])
-  const [pending, setPending] = useState<PendingInterview[]>([])
+
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
@@ -31,8 +31,8 @@ export default function LocalArchives() {
   const [showSignIn, setShowSignIn] = useState(() => location.state?.signInForSync === true)
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
-  const [repairId, setRepairId] = useState<string>()
-  const [selectedCandidate, setSelectedCandidate] = useState<RosterCandidate>()
+
+
   const [deletingDraftId, setDeletingDraftId] = useState<string>()
   const native = isNativeArchiveAvailable()
 
@@ -45,7 +45,7 @@ export default function LocalArchives() {
     ])
     setDrafts(await listResumableInterviewDrafts(archives, finishedIds))
     setRecords(archives)
-    setPending(interviews)
+ 
     return { archives, interviews }
   }
 
@@ -94,29 +94,9 @@ export default function LocalArchives() {
     }
   }
 
-  const repairs = findInterviewsNeedingCandidate(pending, records)
   const completedRecords = records.filter((record) => record.status !== "draft")
 
-  async function saveCandidateLink(interview: PendingInterview, selection: RosterCandidate) {
-    setSyncing(true)
-    setError("")
-    setMessage("")
-    try {
-      await repairInterviewCandidate(
-        interview,
-        selection,
-        records.find((record) => record.id === interview.clientSubmissionId),
-      )
-      setRepairId(undefined)
-      setSelectedCandidate(undefined)
-      await refresh()
-      setMessage("Candidat associé. L’entrevue est prête à être synchronisée.")
-    } catch {
-      setError("Impossible d’enregistrer le candidat associé à cette entrevue.")
-    } finally {
-      setSyncing(false)
-    }
-  }
+  
 
   async function deleteDraft(draft: InterviewDraft) {
     const candidateName = `${draft.candidate.firstName ?? ""} ${draft.candidate.lastName ?? ""}`.trim()
@@ -211,38 +191,7 @@ export default function LocalArchives() {
           </section>
         )}
 
-        {repairs.length > 0 && (
-          <section className="mt-7 rounded-2xl border border-amber-200 bg-amber-50 p-5">
-            <h2 className="text-lg font-black">Entrevues à associer à un candidat</h2>
-            <p className="mt-1 text-sm">Sélectionnez le candidat dans la liste pour envoyer l’entrevue enregistrée.</p>
-            {repairs.map((entry) => (
-              <div key={entry.clientSubmissionId} className="mt-4 rounded-xl bg-white p-4">
-                <p className="font-bold">{entry.candidate.firstName} {entry.candidate.lastName}</p>
-                <button type="button" disabled={syncing} className="my-2 text-sm font-bold text-[#486718] underline" onClick={() => {
-                  setRepairId(repairId === entry.clientSubmissionId ? undefined : entry.clientSubmissionId)
-                  setSelectedCandidate(undefined)
-                }}>
-                  {repairId === entry.clientSubmissionId ? "Annuler" : "Associer un candidat"}
-                </button>
-                {repairId === entry.clientSubmissionId && (
-                  <>
-                    <CandidatePicker
-                      online={online}
-                      selectedName={selectedCandidate ? `${selectedCandidate.name} ${selectedCandidate.surname}` : undefined}
-                      onSelect={setSelectedCandidate}
-                      onClear={() => setSelectedCandidate(undefined)}
-                    />
-                    {selectedCandidate && (
-                      <button type="button" disabled={syncing} className="mt-3 rounded-lg bg-[#5d861b] px-4 py-2 font-bold text-white disabled:opacity-50" onClick={() => void saveCandidateLink(entry, selectedCandidate)}>
-                        Confirmer l’association
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-            ))}
-          </section>
-        )}
+   
 
         <div className="mt-7 space-y-3">
           {native && completedRecords.length === 0 && drafts.length === 0 && <p className="rounded-2xl bg-white p-6 text-center font-semibold text-[#64715f]">Aucune archive locale pour le moment.</p>}
