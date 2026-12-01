@@ -45,6 +45,25 @@ const firstNumber = (...values: unknown[]) => {
   return undefined
 }
 
+const frenchSectionNames: Record<string, string> = {
+  group_meeting: "Rencontre de groupe",
+  "group meeting": "Rencontre de groupe",
+  general_information: "Informations générales",
+  "general information": "Informations générales",
+  presentation: "Présentation",
+  practical_exercises: "Exercices pratiques",
+  "practical exercises": "Exercices pratiques",
+  motivation: "Motivation",
+  final_comments: "Commentaires finaux",
+  "final comments": "Commentaires finaux",
+}
+
+function frenchSectionName(code: string, name: string) {
+  return frenchSectionNames[code.toLocaleLowerCase()]
+    ?? frenchSectionNames[name.toLocaleLowerCase()]
+    ?? name
+}
+
 function unwrapInterview(value: unknown) {
   const record = asRecord(value)
   return asRecord(record.interview ?? record.result ?? record)
@@ -155,21 +174,29 @@ function normalizeAnswers(interview: JsonRecord, form: InterviewFormDefinition |
     const task = taskId ? practicalTasks.get(taskId) : undefined
     const sectionRecord = asRecord(answer.section ?? questionRecord.section ?? taskRecord.section)
     const sectionId = firstNumber(answer.section_id, questionRecord.section_id, taskRecord.section_id)
+    const sectionCode = firstString(
+      answer.section_code,
+      sectionRecord.code,
+      questionRecord.section_code,
+      taskRecord.section_code,
+      question?.section_code,
+      task?.section_code,
+    )
+    const sectionName = firstString(
+      answer.section_name,
+      sectionRecord.name,
+      question ? sections.get(question.section_id) : undefined,
+      task ? sections.get(task.section_id) : undefined,
+      sectionCode,
+      sectionId === undefined ? undefined : sections.get(sectionId),
+    ) || "Entrevue"
     const fallbackLabel = questionId !== undefined
       ? `Question ${questionId}`
       : taskId ? "Exercice pratique" : `Résultat ${index + 1}`
 
     return {
       id: firstString(answer.id, questionId, taskId, index),
-      section: firstString(
-        answer.section_name,
-        sectionRecord.name,
-        question ? sections.get(question.section_id) : undefined,
-        task ? sections.get(task.section_id) : undefined,
-        question?.section_code,
-        task?.section_code,
-        sectionId === undefined ? undefined : sections.get(sectionId),
-      ) || "Entrevue",
+      section: frenchSectionName(sectionCode, sectionName),
       question: firstString(
         answer.question_text,
         answer.label,

@@ -142,6 +142,7 @@ async function upsertPackage(record: NativePackageRecord) {
 
 export async function archiveInterview(input: {
   id: string
+  sectionCode?: string
   candidate: CandidateDetails
   answers: Record<number, AnswerValue>
   practicalTaskAnswers: PracticalTaskAnswers
@@ -153,6 +154,7 @@ export async function archiveInterview(input: {
   const candidateName = `${input.candidate.firstName} ${input.candidate.lastName}`.trim()
   const payload = {
     clientSubmissionId: input.id,
+    sectionCode: input.sectionCode,
     candidate: input.candidate,
     answers: input.answers,
     practicalTaskAnswers: input.practicalTaskAnswers,

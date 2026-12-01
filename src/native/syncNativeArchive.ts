@@ -7,6 +7,7 @@ import { isNativeArchiveAvailable, listNativePackages, updateNativePackageStatus
 
 type InterviewPayload = {
   clientSubmissionId: string
+  sectionCode?: string
   candidate: CandidateDetails
   answers: Record<number, AnswerValue>
   practicalTaskAnswers: PracticalTaskAnswers

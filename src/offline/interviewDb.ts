@@ -26,6 +26,7 @@ type CacheRecord<T> = {
 
 export type InterviewDraft = {
   id: string
+  sectionCode?: string
   candidate: CandidateDetails
   answers: Record<number, AnswerValue>
   practicalTaskAnswers?: PracticalTaskAnswers
@@ -36,6 +37,7 @@ export type InterviewDraft = {
 
 export type PendingInterview = {
   clientSubmissionId: string
+  sectionCode?: string
   candidate: CandidateDetails
   answers: Record<number, AnswerValue>
   practicalTaskAnswers?: PracticalTaskAnswers

@@ -338,14 +338,26 @@ function CandidateInput({
 export default function InterviewFormRoute() {
   const { draftId } = useParams()
   const location = useLocation()
-  return <InterviewForm key={location.key} resumeDraftId={draftId} />
+  const requestedSectionCode = new URLSearchParams(location.search).get("section") || undefined
+  return <InterviewForm
+    key={`${location.key}-${requestedSectionCode ?? "all"}`}
+    resumeDraftId={draftId}
+    requestedSectionCode={requestedSectionCode}
+  />
 }
 
-function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
+function InterviewForm({
+  resumeDraftId,
+  requestedSectionCode,
+}: {
+  resumeDraftId?: string
+  requestedSectionCode?: string
+}) {
   const navigate = useNavigate()
   const interviewHeader = useOutletContext<HTMLDivElement | null>()
   const [draftId] = useState(() => resumeDraftId ?? crypto.randomUUID())
   const [clientSubmissionId] = useState(() => draftId === LEGACY_INTERVIEW_DRAFT_ID ? crypto.randomUUID() : draftId)
+  const [sectionCode, setSectionCode] = useState(requestedSectionCode)
   const draftStarted = useRef(resumeDraftId !== undefined)
   const [configuredSections, setConfiguredSections] = useState<InterviewSection[]>([])
   const [questions, setQuestions] = useState<InterviewQuestion[]>([])
@@ -381,10 +393,24 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
     ])
       .then(([definition, draft, savedCustomTasks]) => {
         if (!active) return
-        setConfiguredSections(definition.sections)
-        setQuestions(definition.questions)
-        setPracticalTasks(definition.practical_tasks)
-        setCustomPracticalTasks(savedCustomTasks ?? [])
+        const activeSectionCode = draft?.sectionCode ?? requestedSectionCode
+        const selectedSection = activeSectionCode
+          ? definition.sections.find((section) => section.code === activeSectionCode)
+          : undefined
+        const selectedSectionId = selectedSection?.id
+        setSectionCode(activeSectionCode)
+        setConfiguredSections(selectedSection ? [selectedSection] : activeSectionCode ? [] : definition.sections)
+        setQuestions(selectedSectionId === undefined
+          ? activeSectionCode ? [] : definition.questions
+          : definition.questions.filter((question) => question.section_id === selectedSectionId))
+        setPracticalTasks(selectedSectionId === undefined
+          ? activeSectionCode ? [] : definition.practical_tasks
+          : definition.practical_tasks.filter((task) => task.section_id === selectedSectionId))
+        setCustomPracticalTasks((savedCustomTasks ?? []).filter((task) =>
+          selectedSectionId === undefined || task.section_id === selectedSectionId))
+        if (activeSectionCode && !selectedSection) {
+          setPageError("Cette section d’entrevue n’est plus disponible.")
+        }
         if (!draft) {
           if (resumeDraftId) setDraftUnavailable(true)
           return
@@ -397,10 +423,10 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
         setGeneralInformationComment(draft.generalInformationComment ?? "")
         setAnswers(draft.answers)
         setPracticalTaskAnswers(draft.practicalTaskAnswers ?? {})
-        const activeSectionIds = new Set([
+        const activeSectionIds = new Set(selectedSectionId === undefined ? [
           ...definition.questions.map((question) => question.section_id),
           ...definition.practical_tasks.map((task) => task.section_id),
-        ])
+        ] : [selectedSectionId])
         const lastStep = definition.sections.filter((section) => activeSectionIds.has(section.id)).length
         setStep(Math.max(0, Math.min(draft.step, lastStep)))
       })
@@ -414,16 +440,17 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
     return () => {
       active = false
     }
-  }, [resumeDraftId])
+  }, [requestedSectionCode, resumeDraftId])
 
   const draftContents = useMemo(() => ({
     id: draftId,
+    sectionCode,
     candidate: { candidateId, firstName, lastName, phoneNumber1, phoneNumber2 },
     answers,
     practicalTaskAnswers,
     generalInformationComment,
     step,
-  }), [draftId, candidateId, firstName, lastName, phoneNumber1, phoneNumber2, answers, practicalTaskAnswers, generalInformationComment, step])
+  }), [draftId, sectionCode, candidateId, firstName, lastName, phoneNumber1, phoneNumber2, answers, practicalTaskAnswers, generalInformationComment, step])
   const hasDraftContent = hasInterviewDraftContent(draftContents)
 
   useEffect(() => {
@@ -574,6 +601,7 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
       await flushInterviewDraft(draftId).catch(() => undefined)
       await archiveInterview({
         id: clientSubmissionId,
+        sectionCode,
         candidate,
         answers: submittedAnswers,
         practicalTaskAnswers,
@@ -582,6 +610,7 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
       })
       await queueInterview({
         clientSubmissionId,
+        sectionCode,
         candidate,
         answers: submittedAnswers,
         practicalTaskAnswers,
@@ -715,7 +744,7 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
   }
 
   const selectCandidate = async (candidate: RosterCandidate) => {
-    const existingDraft = await findInterviewDraftForCandidate(candidate.id).catch(() => null)
+    const existingDraft = await findInterviewDraftForCandidate(candidate.id, sectionCode).catch(() => null)
     if (existingDraft && existingDraft.id !== draftId) {
       navigate(`/interviews/drafts/${encodeURIComponent(existingDraft.id)}`, { replace: true })
       return
@@ -744,6 +773,7 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
       await deleteInterviewDraft(draftId)
       scheduleInterviewDraftSave({
         id: replacementDraftId,
+        sectionCode,
         candidate: { candidateId, firstName, lastName, phoneNumber1, phoneNumber2 },
         answers: {},
         practicalTaskAnswers: {},
@@ -788,7 +818,7 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
             <Link
-              to="/interviews/new"
+              to={sectionCode ? `/interviews/new?section=${encodeURIComponent(sectionCode)}` : "/interviews/new"}
               replace
               className="rounded-xl bg-[#4f7818] px-6 py-3 text-sm font-extrabold text-white transition hover:bg-[#416414]"
             >

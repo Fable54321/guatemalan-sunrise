@@ -1,36 +1,25 @@
 {
   "sections": [
-    {"id":3,"code":"group_meeting","name":"Group Meeting","display_order":1},
-    {"id":2,"code":"general_information","name":"General Information","display_order":2},
-    {"id":6,"code":"presentation","name":"Presentation","display_order":3},
-    {"id":5,"code":"practical_exercises","name":"Practical Exercises","display_order":4},
-    {"id":4,"code":"motivation","name":"Motivation","display_order":5},
-    {"id":1,"code":"final_comments","name":"Final Comments","display_order":6}
+    {"id":7,"code":"pascal","name":"Pascal/Anne-Marie","display_order":1},
+    {"id":8,"code":"giovanna","name":"Giovanna","display_order":2},
+    {"id":9,"code":"walter","name":"Walter","display_order":3}
   ],
   "questions": [
-    {"id":1,"section_id":3,"section_code":"group_meeting","question_text":"Le candidat était-il attentif?","answer_type":"boolean","options":null,"display_order":1,"is_required":true},
-    {"id":2,"section_id":3,"section_code":"group_meeting","question_text":"A-t-il posé des questions ou fait des commentaires?","answer_type":"boolean","options":null,"display_order":2,"is_required":true},
-    {"id":3,"section_id":3,"section_code":"group_meeting","question_text":"Était-il accompagné d’un membre de sa famille?","answer_type":"boolean","options":null,"display_order":3,"is_required":false},
-    {"id":4,"section_id":3,"section_code":"group_meeting","question_text":"Commentaires","answer_type":"text","options":null,"display_order":4,"is_required":false},
-    {"id":5,"section_id":2,"section_code":"general_information","question_text":"Est-il agriculteur?","answer_type":"boolean","options":null,"display_order":1,"is_required":true},
-    {"id":6,"section_id":2,"section_code":"general_information","question_text":"Exerce-t-il un autre métier?","answer_type":"boolean","options":null,"display_order":2,"is_required":true},
-    {"id":7,"section_id":2,"section_code":"general_information","question_text":"Quel autre métier exerce-t-il?","answer_type":"text","options":null,"display_order":3,"is_required":false},
-    {"id":8,"section_id":2,"section_code":"general_information","question_text":"Âge","answer_type":"integer","options":null,"display_order":4,"is_required":false},
-    {"id":9,"section_id":2,"section_code":"general_information","question_text":"État civil","answer_type":"select","options":["Célibataire","Marié(e)","Conjoint(e) de fait","Séparé(e)","Divorcé(e)","Veuf(ve)"],"display_order":5,"is_required":false},
-    {"id":10,"section_id":2,"section_code":"general_information","question_text":"Nombre d’enfants","answer_type":"integer","options":null,"display_order":6,"is_required":false},
-    {"id":11,"section_id":6,"section_code":"presentation","question_text":"Se présente en donnant la main","answer_type":"boolean","options":null,"display_order":1,"is_required":true},
-    {"id":12,"section_id":6,"section_code":"presentation","question_text":"Maintient un bon contact visuel","answer_type":"rating","options":{"max":5,"min":1},"display_order":2,"is_required":true},
-    {"id":13,"section_id":6,"section_code":"presentation","question_text":"Démontre une voix mature et sérieuse","answer_type":"rating","options":{"max":5,"min":1},"display_order":3,"is_required":true},
-    {"id":14,"section_id":6,"section_code":"presentation","question_text":"Commentaires","answer_type":"text","options":null,"display_order":4,"is_required":false},
-    {"id":18,"section_id":5,"section_code":"practical_exercises","question_text":"Évaluation globale des exercices pratiques","answer_type":"rating","options":{"max":5,"min":1},"display_order":4,"is_required":false},
-    {"id":19,"section_id":5,"section_code":"practical_exercises","question_text":"Commentaires","answer_type":"text","options":null,"display_order":5,"is_required":false},
-    {"id":20,"section_id":4,"section_code":"motivation","question_text":"Quelle est sa principale motivation pour venir travailler au Canada?","answer_type":"text","options":null,"display_order":1,"is_required":false},
-    {"id":21,"section_id":4,"section_code":"motivation","question_text":"Quel projet concret souhaite-t-il réaliser?","answer_type":"text","options":null,"display_order":2,"is_required":false},
-    {"id":22,"section_id":1,"section_code":"final_comments","question_text":"Commentaires finaux","answer_type":"text","options":null,"display_order":1,"is_required":false}
+    {"id":23,"section_id":7,"section_code":"pascal","question_text":"Opinion générale du travailleur","answer_type":"rating","options":{"max":5,"min":1},"display_order":1,"is_required":true},
+    {"id":24,"section_id":7,"section_code":"pascal","question_text":"Commentaires de Pascal","answer_type":"text","options":null,"display_order":2,"is_required":false},
+    {"id":25,"section_id":8,"section_code":"giovanna","question_text":"¿Por qué quiere venir a trabajar a Canadá y qué piensa hacer con el dinero que gane?","answer_type":"rating","options":{"max":5,"min":1},"display_order":1,"is_required":false},
+    {"id":26,"section_id":8,"section_code":"giovanna","question_text":"Cuénteme una situación difícil que haya vivido y cómo logró superarla.","answer_type":"rating","options":{"max":5,"min":1},"display_order":2,"is_required":false},
+    {"id":27,"section_id":8,"section_code":"giovanna","question_text":"Si después de un mes el trabajo es más duro de lo que esperaba, ¿qué haría?","answer_type":"rating","options":{"max":5,"min":1},"display_order":3,"is_required":false},
+    {"id":28,"section_id":8,"section_code":"giovanna","question_text":"¿Cuál ha sido el trabajo más pesado que ha realizado? Describir qué hacía","answer_type":"rating","options":{"max":5,"min":1},"display_order":4,"is_required":false},
+    {"id":29,"section_id":8,"section_code":"giovanna","question_text":"¿Ha tenido algún problema con un jefe o supervisor? ¿Cómo lo resolvió?","answer_type":"rating","options":{"max":5,"min":1},"display_order":5,"is_required":false},
+    {"id":30,"section_id":8,"section_code":"giovanna","question_text":"¿Qué haría si observa que un compañero trabaja menos que usted pero recibe el mismo salario?","answer_type":"rating","options":{"max":5,"min":1},"display_order":6,"is_required":false},
+    {"id":31,"section_id":8,"section_code":"giovanna","question_text":"Cuando recibe una instrucción que no entiende completamente, ¿qué hace?","answer_type":"rating","options":{"max":5,"min":1},"display_order":7,"is_required":false},
+    {"id":32,"section_id":8,"section_code":"giovanna","question_text":"¿Qué cree que será más difícil para usted: el clima, el trabajo físico o estar lejos de su familia? ¿Por qué?","answer_type":"rating","options":{"max":5,"min":1},"display_order":8,"is_required":false},
+    {"id":33,"section_id":8,"section_code":"giovanna","question_text":"¿Cuál ha sido el empleo en el que permaneció más tiempo? ¿Qué le permitió mantenerse allí?","answer_type":"rating","options":{"max":5,"min":1},"display_order":9,"is_required":false},
+    {"id":34,"section_id":8,"section_code":"giovanna","question_text":"¿Por qué deberíamos elegirlo a usted y no a otro candidato?","answer_type":"rating","options":{"max":5,"min":1},"display_order":10,"is_required":false},
+    {"id":35,"section_id":8,"section_code":"giovanna","question_text":"Comentarios de Giovanna","answer_type":"text","options":null,"display_order":11,"is_required":false},
+    {"id":36,"section_id":9,"section_code":"walter","question_text":"Opinión general del trabajador","answer_type":"rating","options":{"max":5,"min":1},"display_order":1,"is_required":false},
+    {"id":37,"section_id":9,"section_code":"walter","question_text":"Comentarios de Walter","answer_type":"text","options":null,"display_order":2,"is_required":false}
   ],
-  "practical_tasks": [
-    {"id":"7ea27756-08b7-4d13-9e12-26354a69c99c","section_id":5,"section_code":"practical_exercises","description":"Égrener un épi de maïs","display_order":1},
-    {"id":"a7e9883f-6d1b-47a3-a3d1-24fb2e532574","section_id":5,"section_code":"practical_exercises","description":"Ramasser des graines","display_order":2},
-    {"id":"ddb12381-fa40-43f3-b6d9-8e55b5452bb6","section_id":5,"section_code":"practical_exercises","description":"Soulever un sac","display_order":3}
-  ]
+  "practical_tasks": []
 }

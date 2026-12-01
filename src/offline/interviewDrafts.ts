@@ -88,7 +88,7 @@ export async function listResumableInterviewDrafts(archives: NativePackageRecord
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
 
-export async function findInterviewDraftForCandidate(candidateId: number) {
+export async function findInterviewDraftForCandidate(candidateId: number, sectionCode?: string) {
   await flushInterviewDrafts()
   const [archives, pending] = await Promise.all([
     isNativeArchiveAvailable() ? listNativePackages().catch(() => []) : Promise.resolve([]),
@@ -101,5 +101,6 @@ export async function findInterviewDraftForCandidate(candidateId: number) {
     ...pending.map((interview) => interview.clientSubmissionId),
   ])
   const drafts = await listResumableInterviewDrafts(archives, finishedIds)
-  return drafts.find((draft) => draft.candidate.candidateId === candidateId) ?? null
+  return drafts.find((draft) => draft.candidate.candidateId === candidateId
+    && (!sectionCode || !draft.sectionCode || draft.sectionCode === sectionCode)) ?? null
 }
