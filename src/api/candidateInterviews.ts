@@ -147,7 +147,6 @@ export async function createInterview(
   const result = await parseResponse<{
     interview: {
       id: number
-      candidate_number: string | null
       first_name: string
       last_name: string
       phone_number_1: string

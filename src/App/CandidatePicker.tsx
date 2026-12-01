@@ -148,11 +148,11 @@ export default function CandidatePicker({
 
   const searchText = normalize(query).trim()
   const searchTerms = searchText.split(/\s+/).filter(Boolean)
-  const matches = searchTerms.length === 0 ? roster : roster.filter((candidate) => {
+  const matches = (searchTerms.length === 0 ? [...roster] : roster.filter((candidate) => {
     const name = normalize(`${candidate.name} ${candidate.surname}`)
     const number = searchByNumber ? normalize(candidate.candidate_number ?? "") : ""
     return searchTerms.every((term) => name.includes(term) || number.includes(term))
-  })
+  })).sort((left, right) => Number(Boolean(right.candidate_number)) - Number(Boolean(left.candidate_number)))
   if (searchByNumber && searchText) {
     const exactMatch = matches.findIndex((candidate) => normalize(candidate.candidate_number ?? "") === searchText)
     if (exactMatch > 0) matches.unshift(...matches.splice(exactMatch, 1))

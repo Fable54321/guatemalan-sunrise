@@ -10,6 +10,8 @@ import InterviewForm from './App/200--Interview/InterviewForm'
 import CandidatePhotos from './App/300--CandidatePhotos/CandidatePhotos'
 import LocalArchives from './App/400--LocalArchives/LocalArchives'
 import CandidateNotes from './App/500--CandidateNotes/CandidateNotes'
+import InterviewResults from './App/600--InterviewResults/InterviewResults'
+import InterviewResultDetail from './App/600--InterviewResults/InterviewResultDetail'
 
 if (!Capacitor.isNativePlatform()) registerSW()
 
@@ -42,6 +44,14 @@ const router = createBrowserRouter(
         {
           path: "candidate-notes",
           element: <CandidateNotes />
+        },
+        {
+          path: "interview-results",
+          element: <InterviewResults />
+        },
+        {
+          path: "interview-results/:interviewId",
+          element: <InterviewResultDetail />
         }
       ]
     }

@@ -13,10 +13,8 @@ import {
 import {
   LEGACY_INTERVIEW_DRAFT_ID,
   getCustomPracticalTasks,
-  getPendingInterviews,
   queueInterview,
   saveCustomPracticalTask,
-  subscribeToPendingInterviews,
 } from "../../offline/interviewDb"
 import { deleteInterviewDraft, findInterviewDraftForCandidate, flushInterviewDraft, hasInterviewDraftContent, loadInterviewDraft, scheduleInterviewDraftSave } from "../../offline/interviewDrafts"
 import { getLocalInterviewFormDefinition } from "../../offline/interviewQuestionsCache"
@@ -368,7 +366,6 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
   const [savedLocally, setSavedLocally] = useState(false)
   const [draftUnavailable, setDraftUnavailable] = useState(false)
   const [isOnline, setIsOnline] = useState(() => navigator.onLine)
-  const [pendingCount, setPendingCount] = useState(0)
   const [newPracticalTask, setNewPracticalTask] = useState("")
   const [addingPracticalTask, setAddingPracticalTask] = useState(false)
   const [practicalTaskMessage, setPracticalTaskMessage] = useState("")
@@ -448,24 +445,13 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
   }, [draftId])
 
   useEffect(() => {
-    let active = true
-
-    const refreshPendingCount = async () => {
-      const pending = await getPendingInterviews().catch(() => [])
-      if (active) setPendingCount(pending.length)
-    }
-
     const handleOnline = () => setIsOnline(true)
     const handleOffline = () => setIsOnline(false)
 
     window.addEventListener("online", handleOnline)
     window.addEventListener("offline", handleOffline)
-    void refreshPendingCount()
-    const unsubscribe = subscribeToPendingInterviews(refreshPendingCount)
 
     return () => {
-      active = false
-      unsubscribe()
       window.removeEventListener("online", handleOnline)
       window.removeEventListener("offline", handleOffline)
     }
@@ -824,14 +810,10 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
    
 
       <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-12">
-        {(!isOnline || pendingCount > 0) && (
+        {!isOnline && (
           <div className="mb-5 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
             <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" />
-            <p>
-              {!isOnline
-                ? "Mode hors ligne : le formulaire sera sauvegardé sur cet appareil."
-                : `${pendingCount} entrevue${pendingCount > 1 ? "s" : ""} en attente de synchronisation.`}
-            </p>
+            <p>Mode hors ligne : le formulaire sera sauvegardé sur cet appareil.</p>
           </div>
         )}
         <div className="mb-8">

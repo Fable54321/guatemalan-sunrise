@@ -81,6 +81,13 @@ const Home = () => (
           >
             Reprendre une entrevue
           </Link>
+          <Link
+            to="/interview-results"
+            className="group flex items-center justify-between gap-4 rounded-2xl border border-[#dbe5d4] bg-white px-5 py-4 text-lg font-black text-[#35482e] shadow-sm transition hover:-translate-y-0.5 hover:border-[#b9cf9f]"
+          >
+            <span>Résultats des entrevues</span>
+            <span aria-hidden="true" className="text-2xl text-[#668f20] transition group-hover:translate-x-1">→</span>
+          </Link>
         </div>
       </section>
     </div>
