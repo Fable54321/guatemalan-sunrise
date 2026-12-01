@@ -10,8 +10,9 @@ import {
 import { storeCandidateFacePhoto } from "./candidateFacePhotos"
 import { rememberNearbyFacePhoto, listNearbyFacePhotos, subscribeToNearbyFacePhotos } from "./nearbyPhotoDb"
 import { updateCachedCandidateNumber } from "./interviewDb"
-import { getPendingCandidatePhotos } from "./candidatePhotoDb"
 import { rememberCandidateFacePhoto } from "./candidateFacePhotos"
+import { listNativePackages } from "../native/nativeArchive"
+import { Directory, Filesystem } from "@capacitor/filesystem"
 
 let initialization: Promise<void> | null = null
 let connectionSignature = ""
@@ -112,20 +113,32 @@ export function initializeNearbyPhotoSync() {
       void receiveRecord(record).then(() => pumpNearbyPhotos())
     })
     subscribeToNearbyFacePhotos(() => void pumpNearbyPhotos())
-    const pendingPhotos = await getPendingCandidatePhotos().catch(() => [])
-    for (const upload of pendingPhotos) {
-      const facePhoto = upload.photos[0]
-      if (upload.candidateId === undefined || !facePhoto) continue
-      const thumbnail = await rememberCandidateFacePhoto(upload.candidateId, facePhoto).catch(() => null)
+    const existingRecords = await listNearbyFacePhotos()
+    const migratedCandidates = new Set(existingRecords.map((record) => record.candidateId))
+    const archives = await listNativePackages().catch(() => [])
+    archives.sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+    for (const archive of archives) {
+      if (archive.kind !== "candidate_photos") continue
+      const payload = JSON.parse(archive.payloadJson) as { candidateId?: number }
+      const candidateId = payload.candidateId
+      const firstPath = (JSON.parse(archive.filePathsJson) as string[])[0]
+      if (candidateId === undefined || !firstPath || migratedCandidates.has(candidateId)) continue
+      const file = await Filesystem.readFile({ path: firstPath, directory: Directory.Data }).catch(() => null)
+      if (!file) continue
+      const facePhoto = typeof file.data === "string"
+        ? base64ToBlob(file.data, "image/jpeg")
+        : file.data
+      const thumbnail = await rememberCandidateFacePhoto(candidateId, facePhoto).catch(() => null)
       if (!thumbnail) continue
       await rememberNearbyFacePhoto({
-        id: upload.id,
-        candidateId: upload.candidateId,
-        candidateNumber: upload.candidateNumber,
-        candidateName: upload.candidateName,
-        createdAt: upload.createdAt,
+        id: archive.id,
+        candidateId,
+        candidateNumber: archive.candidateNumber,
+        candidateName: archive.candidateName,
+        createdAt: archive.createdAt,
         photo: thumbnail,
       })
+      migratedCandidates.add(candidateId)
     }
     updateConnection(await startNearbySync())
   })().catch((error) => {
