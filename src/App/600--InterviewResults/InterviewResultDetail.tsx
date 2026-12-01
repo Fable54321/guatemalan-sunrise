@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useState } from "react"
 import { Link, useLocation, useParams } from "react-router-dom"
-import { getCompletedInterview, type CompletedInterviewDetail, type CompletedInterviewSummary } from "../../api/candidateInterviewResults"
+import {
+  getCompletedInterview,
+  saveCandidateDecision,
+  type CandidateDecision,
+  type CompletedInterviewDetail,
+  type CompletedInterviewSummary,
+} from "../../api/candidateInterviewResults"
 import { SignInRequired } from "../../api/recruitmentSession"
+import { removeCachedCandidate } from "../../offline/interviewDb"
 import CandidateFacePhoto from "../CandidateFacePhoto"
 
 function displayValue(value: unknown): string {
@@ -21,11 +28,19 @@ export default function InterviewResultDetail() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [reload, setReload] = useState(0)
+  const [decision, setDecision] = useState<CandidateDecision | null>(null)
+  const [notTakenComment, setNotTakenComment] = useState("")
+  const [savingDecision, setSavingDecision] = useState(false)
+  const [decisionMessage, setDecisionMessage] = useState("")
+  const [decisionError, setDecisionError] = useState("")
 
   useEffect(() => {
     let active = true
     void getCompletedInterview(interviewId).then((result) => {
-      if (active) setInterview(result)
+      if (!active) return
+      setInterview(result)
+      setDecision(result.decision)
+      setNotTakenComment(result.notTakenComment)
     }).catch((cause) => {
       if (!active) return
       setError(cause instanceof SignInRequired
@@ -48,6 +63,37 @@ export default function InterviewResultDetail() {
   }, [interview])
 
   const header = interview ?? summary
+
+  const persistDecision = async () => {
+    if (!interview?.candidateId || !decision || savingDecision) return
+    if (
+      decision === "blacklisted"
+      && interview.decision !== "blacklisted"
+      && !window.confirm(`Ajouter ${interview.candidateName} \u00e0 la liste noire? Ce candidat ne devra plus \u00eatre consid\u00e9r\u00e9.`)
+    ) return
+
+    setSavingDecision(true)
+    setDecisionMessage("")
+    setDecisionError("")
+    try {
+      const saved = await saveCandidateDecision(interview.candidateId, decision, notTakenComment)
+      if (saved.decision === "blacklisted") {
+        await removeCachedCandidate(interview.candidateId).catch(() => undefined)
+      }
+      setDecision(saved.decision)
+      setNotTakenComment(saved.notTakenComment)
+      setInterview((current) => current ? {
+        ...current,
+        decision: saved.decision,
+        notTakenComment: saved.notTakenComment,
+      } : current)
+      setDecisionMessage("D\u00e9cision enregistr\u00e9e.")
+    } catch (cause) {
+      setDecisionError(cause instanceof Error ? cause.message : "Impossible d\u2019enregistrer la d\u00e9cision.")
+    } finally {
+      setSavingDecision(false)
+    }
+  }
 
   return (
     <main className="min-h-screen bg-[#f3f6ef] px-4 py-7 text-[#24351e] sm:px-8 sm:py-10">
@@ -93,6 +139,72 @@ export default function InterviewResultDetail() {
           </div>
         ) : interview ? (
           <div className="mt-6 space-y-6">
+            <section className="rounded-2xl border border-[#cfdcc5] bg-white p-5 shadow-sm sm:p-6">
+              <fieldset>
+                <legend className="text-xl font-black">{"D\u00e9cision"}</legend>
+                <p className="mt-1 text-sm font-semibold text-[#64715f]">Choisissez une seule option pour ce candidat.</p>
+                <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                  {([
+                    { value: "taken", label: "Retenu", description: "Poursuivre avec ce candidat.", selected: "border-green-500 bg-green-50 text-green-900" },
+                    { value: "not_taken", label: "Non retenu", description: "Peut demeurer un bon choix plus tard.", selected: "border-amber-500 bg-amber-50 text-amber-950" },
+                    { value: "blacklisted", label: "Liste noire", description: "Ne plus consid\u00e9rer ce candidat.", selected: "border-red-500 bg-red-50 text-red-900" },
+                  ] as const).map((option) => (
+                    <label
+                      key={option.value}
+                      className={`cursor-pointer rounded-xl border-2 p-4 transition ${decision === option.value ? option.selected : "border-[#dbe5d4] hover:border-[#b9cf9f]"}`}
+                    >
+                      <input
+                        type="radio"
+                        name="candidate-decision"
+                        value={option.value}
+                        checked={decision === option.value}
+                        onChange={() => {
+                          setDecision(option.value)
+                          setDecisionMessage("")
+                          setDecisionError("")
+                        }}
+                        className="sr-only"
+                      />
+                      <span className="block font-black">{option.label}</span>
+                      <span className="mt-1 block text-sm font-semibold opacity-80">{option.description}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              {decision === "not_taken" && (
+                <label className="mt-5 block">
+                  <span className="font-black">{"Pourquoi le candidat n\u2019est-il pas retenu?"}</span>
+                  <span className="mt-1 block text-sm font-semibold text-[#64715f]">Notez ce qui pourrait en faire un bon choix dans le futur.</span>
+                  <textarea
+                    value={notTakenComment}
+                    onChange={(event) => {
+                      setNotTakenComment(event.target.value)
+                      setDecisionMessage("")
+                      setDecisionError("")
+                    }}
+                    rows={4}
+                    maxLength={5000}
+                    placeholder={"Raison, contexte ou conditions \u00e0 reconsid\u00e9rer\u2026"}
+                    className="mt-3 w-full resize-y rounded-xl border border-[#d9e3d2] bg-[#fbfcfa] px-4 py-3 leading-6 outline-none focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
+                  />
+                </label>
+              )}
+
+              <div className="mt-5 flex flex-wrap items-center gap-4">
+                <button
+                  type="button"
+                  disabled={!decision || savingDecision}
+                  onClick={() => void persistDecision()}
+                  className="rounded-xl bg-[#4f7818] px-5 py-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {savingDecision ? "Enregistrement\u2026" : "Enregistrer la d\u00e9cision"}
+                </button>
+                {decisionMessage && <p role="status" className="font-bold text-green-800">{decisionMessage}</p>}
+                {decisionError && <p role="alert" className="font-bold text-red-800">{decisionError}</p>}
+              </div>
+            </section>
+
             {interview.generalInformationComment && (
               <section className="rounded-2xl border border-[#cfdcc5] bg-[#f8fbf5] p-5 sm:p-6">
                 <h2 className="text-lg font-black">Commentaire général</h2>

@@ -3,6 +3,8 @@ import { recruitmentRequest } from "./recruitmentSession"
 
 type JsonRecord = Record<string, unknown>
 
+export type CandidateDecision = "taken" | "not_taken" | "blacklisted"
+
 export type CompletedInterviewSummary = {
   id: string
   candidateId?: number
@@ -10,6 +12,8 @@ export type CompletedInterviewSummary = {
   candidateName: string
   photoUrl?: string
   completedAt?: string
+  decision: CandidateDecision | null
+  notTakenComment: string
 }
 
 export type InterviewResultAnswer = {
@@ -77,6 +81,16 @@ function summaryFrom(value: unknown): CompletedInterviewSummary | null {
 
   const firstName = firstString(interview.first_name, candidate.first_name, candidate.name)
   const lastName = firstString(interview.last_name, candidate.last_name, candidate.surname)
+  const isBlacklisted = interview.is_blacklisted === true || candidate.is_blacklisted === true
+  const isTaken = interview.is_taken ?? candidate.is_taken
+  const rawNotTakenComment = interview.not_taken_comment ?? candidate.not_taken_comment
+  const decision: CandidateDecision | null = isBlacklisted
+    ? "blacklisted"
+    : isTaken === true
+      ? "taken"
+      : isTaken === false && typeof rawNotTakenComment === "string"
+        ? "not_taken"
+        : null
   return {
     id,
     candidateId: firstNumber(interview.candidate_id, candidate.id, candidate.candidate_id),
@@ -102,6 +116,8 @@ function summaryFrom(value: unknown): CompletedInterviewSummary | null {
       interview.created_at,
       interview.updated_at,
     ) || undefined,
+    decision,
+    notTakenComment: typeof rawNotTakenComment === "string" ? rawNotTakenComment : "",
   }
 }
 
@@ -234,4 +250,34 @@ export async function getCompletedInterview(id: string) {
     ),
     answers: normalizeAnswers(interview, form),
   } satisfies CompletedInterviewDetail
+}
+
+export async function saveCandidateDecision(
+  candidateId: number,
+  decision: CandidateDecision,
+  notTakenComment: string,
+) {
+  const response = await recruitmentRequest(
+    `/candidate-interviews/roster/${candidateId}/decision`,
+    {
+      method: "PUT",
+      signal: AbortSignal.timeout(15000),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        decision,
+        not_taken_comment: decision === "not_taken" ? notTakenComment : undefined,
+      }),
+    },
+  )
+  const payload = await response.json().catch(() => ({})) as JsonRecord
+  if (!response.ok) {
+    throw new Error(firstString(payload.error) || "Impossible d\u2019enregistrer la d\u00e9cision.")
+  }
+  const candidate = asRecord(payload.candidate)
+  return {
+    decision,
+    notTakenComment: typeof candidate.not_taken_comment === "string"
+      ? candidate.not_taken_comment
+      : "",
+  }
 }

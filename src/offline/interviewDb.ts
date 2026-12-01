@@ -167,6 +167,19 @@ export async function updateCachedCandidateNumber(candidateId: number, candidate
   await transactionComplete(transaction)
 }
 
+export async function removeCachedCandidate(candidateId: number) {
+  const database = await openDatabase()
+  const transaction = database.transaction(CACHE_STORE, "readwrite")
+  const store = transaction.objectStore(CACHE_STORE)
+  const record = await requestResult(store.get(ROSTER_CACHE_KEY)) as CacheRecord<RosterCandidate[]> | undefined
+  if (record) {
+    record.value = record.value.filter((candidate) => candidate.id !== candidateId)
+    record.updatedAt = new Date().toISOString()
+    store.put(record)
+  }
+  await transactionComplete(transaction)
+}
+
 export const cacheCandidateFacePhoto = (candidateId: number, photo: Blob) =>
   cacheValue(`candidateFacePhoto:${candidateId}`, photo)
 
