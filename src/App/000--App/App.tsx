@@ -56,7 +56,7 @@ function App() {
             Recrutement
           </Link>
         </div>
-        <div ref={setInterviewHeader} className="mx-auto max-w-3xl empty:hidden" />
+        <div ref={setInterviewHeader} className="mx-auto max-w-5xl empty:hidden" />
       </header>
       <Outlet context={interviewHeader} />
     </>

@@ -103,18 +103,18 @@ function QuestionField({
 
   return (
     <fieldset
-      className={`rounded-2xl border bg-white p-5 transition-colors sm:p-6 ${
+      className={`rounded-2xl border bg-white p-6 transition-colors sm:p-8 ${
         error ? "border-red-300" : "border-[#dfe8d8] focus-within:border-[#668f20]"
       }`}
       aria-describedby={error ? errorId : undefined}
     >
       <legend className="sr-only">{question.question_text}</legend>
-      <div className="mb-4 flex items-start gap-2">
-        <label htmlFor={inputId} className="text-base font-semibold leading-6 text-[#24351e]">
+      <div className="mb-5 flex items-start gap-3">
+        <label htmlFor={inputId} className="text-2xl font-semibold leading-9 text-[#24351e]">
           {question.question_text}
         </label>
         {required && (
-          <span className="mt-0.5 text-sm font-bold text-[#d95726]" aria-label="requis">*</span>
+          <span className="mt-0.5 text-xl font-bold text-[#d95726]" aria-label="requis">*</span>
         )}
       </div>
 
@@ -130,7 +130,7 @@ function QuestionField({
               type="button"
               onClick={() => onChange(optionValue)}
               aria-pressed={value === optionValue}
-              className={`rounded-xl border px-4 py-3 text-sm font-bold transition-all cursor-pointer ${
+              className={`cursor-pointer rounded-xl border px-6 py-5 text-2xl font-bold transition-all ${
                 value === optionValue
                   ? "border-[#4f7818] bg-[#eef6df] text-[#36530e] shadow-[0_0_0_2px_rgba(102,143,32,0.12)]"
                   : "border-[#d9e3d2] text-[#53634e] hover:border-[#91ad66] hover:bg-[#f8fbf5]"
@@ -152,7 +152,7 @@ function QuestionField({
               onClick={() => onChange(rating)}
               aria-label={`Note de ${rating}`}
               aria-pressed={value === rating}
-              className={`grid h-12 w-12 place-items-center rounded-xl border text-sm font-extrabold transition-all ${
+              className={`grid h-20 w-20 place-items-center rounded-xl border text-2xl font-extrabold transition-all ${
                 value === rating
                   ? "border-[#4f7818] bg-[#5e861b] text-white shadow-[0_6px_18px_rgba(69,105,19,0.22)]"
                   : "border-[#d9e3d2] bg-white text-[#53634e] hover:border-[#91ad66] hover:bg-[#f8fbf5]"
@@ -161,7 +161,7 @@ function QuestionField({
               {rating}
             </button>
           ))}
-          <span className="self-center pl-1 text-xs font-medium text-[#758271]">
+          <span className="self-center pl-1 text-xl font-medium text-[#758271]">
             {min} = faible · {max} = excellent
           </span>
         </div>
@@ -178,7 +178,7 @@ function QuestionField({
           onChange={(event) =>
             onChange(event.target.value === "" ? undefined : Number(event.target.value))
           }
-          className="w-full rounded-xl border border-[#d9e3d2] bg-[#fbfcfa] px-4 py-3 text-base text-[#24351e] outline-none transition focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
+          className="w-full rounded-xl border border-[#d9e3d2] bg-[#fbfcfa] px-5 py-5 text-2xl text-[#24351e] outline-none transition focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
         />
       )}
 
@@ -187,7 +187,7 @@ function QuestionField({
           id={inputId}
           value={typeof value === "string" ? value : ""}
           onChange={(event) => onChange(event.target.value)}
-          className="w-full rounded-xl border border-[#d9e3d2] bg-[#fbfcfa] px-4 py-3 text-base text-[#24351e] outline-none transition focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
+          className="w-full rounded-xl border border-[#d9e3d2] bg-[#fbfcfa] px-5 py-5 text-2xl text-[#24351e] outline-none transition focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
         >
           <option value="">Sélectionner une réponse</option>
           {(Array.isArray(question.options) ? question.options : []).map((option) => (
@@ -204,12 +204,12 @@ function QuestionField({
           value={typeof value === "string" ? value : ""}
           onChange={(event) => onChange(event.target.value)}
           placeholder="Ajouter une réponse…"
-          className="w-full resize-y rounded-xl border border-[#d9e3d2] bg-[#fbfcfa] px-4 py-3 text-base leading-6 text-[#24351e] outline-none transition placeholder:text-[#99a295] focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
+          className="w-full resize-y rounded-xl border border-[#d9e3d2] bg-[#fbfcfa] px-5 py-5 text-2xl leading-9 text-[#24351e] outline-none transition placeholder:text-[#99a295] focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
         />
       )}
 
       {error && (
-        <p id={errorId} className="mt-3 text-sm font-semibold text-red-700" role="alert">{error}</p>
+        <p id={errorId} className="mt-3 text-xl font-semibold text-red-700" role="alert">{error}</p>
       )}
     </fieldset>
   )
@@ -230,13 +230,13 @@ function PracticalTaskField({
 
   return (
     <fieldset
-      className={`rounded-2xl border bg-white p-5 transition-colors sm:p-6 ${
+      className={`rounded-2xl border bg-white p-6 transition-colors sm:p-8 ${
         error ? "border-red-300" : "border-[#dfe8d8] focus-within:border-[#668f20]"
       }`}
       aria-describedby={error ? errorId : undefined}
     >
-      <legend className="mb-4 text-base font-semibold leading-6 text-[#24351e]">
-        {task.description} <span className="text-sm font-medium text-[#758271]">(facultatif)</span>
+      <legend className="mb-5 text-2xl font-semibold leading-9 text-[#24351e]">
+        {task.description} <span className="text-xl font-medium text-[#758271]">(facultatif)</span>
       </legend>
       <div className="flex flex-wrap gap-2 sm:gap-3">
         {[1, 2, 3, 4, 5].map((rating) => (
@@ -246,7 +246,7 @@ function PracticalTaskField({
             onClick={() => onChange(rating)}
             aria-label={`Note de ${rating} pour ${task.description}`}
             aria-pressed={value === rating}
-            className={`grid h-12 w-12 place-items-center rounded-xl border text-sm font-extrabold transition-all ${
+            className={`grid h-20 w-20 place-items-center rounded-xl border text-2xl font-extrabold transition-all ${
               value === rating
                 ? "border-[#4f7818] bg-[#5e861b] text-white shadow-[0_6px_18px_rgba(69,105,19,0.22)]"
                 : "border-[#d9e3d2] bg-white text-[#53634e] hover:border-[#91ad66] hover:bg-[#f8fbf5]"
@@ -255,7 +255,7 @@ function PracticalTaskField({
             {rating}
           </button>
         ))}
-        <span className="self-center pl-1 text-xs font-medium text-[#758271]">
+        <span className="self-center pl-1 text-xl font-medium text-[#758271]">
           1 = faible · 5 = excellent
         </span>
       </div>
@@ -263,13 +263,13 @@ function PracticalTaskField({
         <button
           type="button"
           onClick={() => onChange(undefined)}
-          className="mt-4 text-sm font-bold text-[#64715f] underline decoration-[#aeb9aa] underline-offset-4 hover:text-[#35482e]"
+          className="mt-4 text-xl font-bold text-[#64715f] underline decoration-[#aeb9aa] underline-offset-4 hover:text-[#35482e]"
         >
           Effacer la note et ne pas évaluer
         </button>
       )}
       {error && (
-        <p id={errorId} className="mt-3 text-sm font-semibold text-red-700" role="alert">
+        <p id={errorId} className="mt-3 text-xl font-semibold text-red-700" role="alert">
           {error}
         </p>
       )}
@@ -306,7 +306,7 @@ function CandidateInput({
 }) {
   return (
     <div>
-      <label htmlFor={id} className="mb-2 block text-sm font-extrabold text-[#35482e]">
+      <label htmlFor={id} className="mb-2 block text-xl font-extrabold text-[#35482e]">
         {label} {required && <span className="text-[#d95726]">*</span>}
       </label>
       <input
@@ -322,12 +322,12 @@ function CandidateInput({
         placeholder={placeholder}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : undefined}
-        className={`w-full rounded-xl border bg-[#fbfcfa] px-4 py-3.5 text-base text-[#24351e] outline-none transition placeholder:text-[#a3aca0] focus:ring-4 focus:ring-[#668f20]/10 ${
+        className={`w-full rounded-xl border bg-[#fbfcfa] px-5 py-5 text-2xl text-[#24351e] outline-none transition placeholder:text-[#a3aca0] focus:ring-4 focus:ring-[#668f20]/10 ${
           error ? "border-red-300 focus:border-red-400" : "border-[#d9e3d2] focus:border-[#668f20]"
         }`}
       />
       {error && (
-        <p id={`${id}-error`} className="mt-2 text-sm font-semibold text-red-700">
+        <p id={`${id}-error`} className="mt-2 text-xl font-semibold text-red-700">
           {error}
         </p>
       )}
@@ -376,6 +376,7 @@ function InterviewForm({
   const [submitting, setSubmitting] = useState(false)
   const [pageError, setPageError] = useState("")
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [manualCandidateEntry, setManualCandidateEntry] = useState(false)
   const [savedLocally, setSavedLocally] = useState(false)
   const [draftUnavailable, setDraftUnavailable] = useState(false)
   const [isOnline, setIsOnline] = useState(() => navigator.onLine)
@@ -420,6 +421,9 @@ function InterviewForm({
         setLastName(draft.candidate.lastName)
         setPhoneNumber1(formatGuatemalaPhone(draft.candidate.phoneNumber1))
         setPhoneNumber2(formatGuatemalaPhone(draft.candidate.phoneNumber2))
+        setManualCandidateEntry(draft.candidate.candidateId === undefined && Boolean(
+          draft.candidate.firstName || draft.candidate.lastName || draft.candidate.phoneNumber1,
+        ))
         setGeneralInformationComment(draft.generalInformationComment ?? "")
         setAnswers(draft.answers)
         setPracticalTaskAnswers(draft.practicalTaskAnswers ?? {})
@@ -525,10 +529,11 @@ function InterviewForm({
     return String(left.field.id).localeCompare(String(right.field.id))
   })
   const totalSteps = sections.length + 1
-  const selectedName = candidateId === undefined ? undefined : `${firstName} ${lastName}`.trim()
+  const candidateDetailsVisible = candidateId !== undefined || manualCandidateEntry
+  const selectedName = candidateDetailsVisible ? `${firstName} ${lastName}`.trim() || undefined : undefined
  
 
-  const validateInterview = () => {
+  const candidateFieldErrors = () => {
     const errors: Record<string, string> = {}
     if (!firstName.trim()) {
       errors.first_name = "Entrez le prénom du candidat."
@@ -544,6 +549,12 @@ function InterviewForm({
     if (phoneNumber2.trim() && !isValidGuatemalaPhone(phoneNumber2)) {
       errors.phone_number_2 = "Entrez un numéro de téléphone valide."
     }
+
+    return errors
+  }
+
+  const validateInterview = () => {
+    const errors = candidateFieldErrors()
     let firstInvalidStep = Object.keys(errors).length ? 0 : totalSteps
 
     questions.forEach((question) => {
@@ -575,6 +586,18 @@ function InterviewForm({
 
   const goForward = () => {
     setPageError("")
+    if (step === 0) {
+      if (!candidateDetailsVisible) {
+        setPageError("Sélectionnez un candidat dans la liste ou utilisez la saisie manuelle.")
+        return
+      }
+      const errors = candidateFieldErrors()
+      setFieldErrors(errors)
+      if (Object.keys(errors).length > 0) {
+        setPageError("Vérifiez les informations du candidat avant de continuer.")
+        return
+      }
+    }
     // Temporary: allow interviewers to move between steps without completing fields.
     setFieldErrors({})
     setStep((current) => Math.min(current + 1, totalSteps - 1))
@@ -751,6 +774,7 @@ function InterviewForm({
     }
 
     setCandidateId(candidate.id)
+    setManualCandidateEntry(false)
     setFirstName(candidate.name)
     setLastName(candidate.surname)
     setPhoneNumber1(formatGuatemalaPhone(candidate.phone_number_1))
@@ -791,6 +815,7 @@ function InterviewForm({
 
   const clearCandidateSelection = () => {
     setCandidateId(undefined)
+    setManualCandidateEntry(false)
     setFirstName("")
     setLastName("")
     setPhoneNumber1("")
@@ -840,15 +865,15 @@ function InterviewForm({
     <main className="min-h-screen bg-[#f3f6ef] text-[#24351e]">
    
 
-      <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-12">
+      <div className="mx-auto max-w-5xl px-5 py-8 sm:px-10 sm:py-12">
         {!isOnline && (
-          <div className="mb-5 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+          <div className="mb-5 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-xl text-amber-900" role="status">
             <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" />
             <p>Mode hors ligne : le formulaire sera sauvegardé sur cet appareil.</p>
           </div>
         )}
         <div className="mb-8">
-          <div className="mb-3 flex items-center justify-between text-sm font-bold text-[#000000]">
+            <div className="mb-3 flex items-center justify-between text-xl font-bold text-[#000000]">
             <span>Étape {step + 1} sur {totalSteps}</span>
            
           </div>
@@ -858,7 +883,7 @@ function InterviewForm({
         {loading ? (
           <div className="rounded-3xl border border-[#dfe8d8] bg-white p-10 text-center shadow-sm">
             <div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-4 border-[#dce7d3] border-t-[#5d861b]" />
-            <p className="font-semibold text-[#687565]">Chargement du formulaire…</p>
+            <p className="text-xl font-semibold text-[#687565]">Chargement du formulaire…</p>
           </div>
         ) : draftUnavailable ? (
           <div className="rounded-3xl border border-[#dfe8d8] bg-white p-8 text-center shadow-sm">
@@ -870,7 +895,7 @@ function InterviewForm({
         ) : questions.length === 0 && practicalTasks.length === 0 ? (
           <div className="rounded-3xl border border-red-200 bg-white p-8 text-center shadow-sm">
             <h1 className="text-xl font-black text-[#24351e]">Le formulaire n’est pas disponible</h1>
-            <p className="mt-3 text-sm leading-6 text-red-700">{pageError || "Aucune question active n'a été trouvée."}</p>
+            <p className="mt-3 text-xl leading-8 text-red-700">{pageError || "Aucune question active n'a été trouvée."}</p>
             <Link to="/" className="mt-6 inline-block rounded-xl bg-[#4f7818] px-5 py-3 text-sm font-bold text-white">Retour à l’accueil</Link>
           </div>
         ) : (
@@ -883,7 +908,7 @@ function InterviewForm({
           >
             <section className="mb-7">
              
-              <h1 className="text-3xl font-black tracking-[-0.035em] text-[#24351e] sm:text-4xl">
+              <h1 className="text-4xl font-black tracking-[-0.035em] text-[#24351e] sm:text-5xl">
                 {step === 0
                   ? "Informations du candidat"
                   : sectionLabels[currentSection?.code || ""]?.title || currentSection?.name}
@@ -891,23 +916,47 @@ function InterviewForm({
          
             </section>
 
-            {(step === 0 || selectedName) && (
+            {(step === 0 || (selectedName && !manualCandidateEntry)) && (
               <section className={step === 0 ? "rounded-2xl border border-[#dfe8d8] bg-white p-6 shadow-[0_18px_50px_rgba(43,70,28,0.06)] sm:p-8" : undefined}>
                 <div className={step === 0 ? "grid gap-5 sm:grid-cols-2" : undefined}>
-                  <div className={selectedName && interviewHeader ? "hidden" : "sm:col-span-2"}>
-                    <CandidatePicker
-                      online={isOnline}
-                      selectedName={selectedName}
-                      selectedCandidateId={candidateId}
-                      showFacePhotos
-                      searchByNumber
-                      selectionHeader={interviewHeader}
-                      canClearSelection={step === 0}
-                      onSelect={(candidate) => void selectCandidate(candidate)}
-                      onClear={clearCandidateSelection}
-                    />
-                  </div>
-                  {step === 0 && candidateId === undefined && (
+                  {!manualCandidateEntry && (
+                    <div className={selectedName && interviewHeader ? "hidden" : "sm:col-span-2"}>
+                      <CandidatePicker
+                        online={isOnline}
+                        selectedName={selectedName}
+                        selectedCandidateId={candidateId}
+                        showFacePhotos
+                        searchByNumber
+                        selectionHeader={interviewHeader}
+                        canClearSelection={step === 0}
+                        onSelect={(candidate) => void selectCandidate(candidate)}
+                        onClear={clearCandidateSelection}
+                      />
+                    </div>
+                  )}
+                  {step === 0 && !candidateDetailsVisible && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setManualCandidateEntry(true)
+                        setPageError("")
+                        setFieldErrors({})
+                      }}
+                      className="justify-self-start text-lg font-bold text-[#486718] underline decoration-[#aebd9e] underline-offset-4 sm:col-span-2"
+                    >
+                      Candidat absent de la liste? Entrer les informations manuellement
+                    </button>
+                  )}
+                  {step === 0 && manualCandidateEntry && candidateId === undefined && (
+                    <button
+                      type="button"
+                      onClick={clearCandidateSelection}
+                      className="justify-self-start text-lg font-bold text-[#486718] underline decoration-[#aebd9e] underline-offset-4 sm:col-span-2"
+                    >
+                      ← Revenir à la recherche de candidats
+                    </button>
+                  )}
+                  {step === 0 && candidateDetailsVisible && (
                     <>
                       <CandidateInput
                         id="candidate-first-name"
@@ -931,44 +980,44 @@ function InterviewForm({
                         placeholder="Nom du candidat"
                         maxLength={100}
                       />
+                      <CandidateInput
+                        id="candidate-phone-1"
+                        label="Téléphone 1"
+                        value={phoneNumber1}
+                        error={fieldErrors.phone_number_1}
+                        onChange={(value) => updateCandidateField("phone_number_1", value, setPhoneNumber1)}
+                        onBlur={() => setPhoneNumber1((value) => formatGuatemalaPhone(value))}
+                        required
+                        type="tel"
+                        autoComplete="tel"
+                        placeholder="Ex. +502 5555 1234"
+                        maxLength={30}
+                      />
+                      <CandidateInput
+                        id="candidate-phone-2"
+                        label="Téléphone 2 (facultatif)"
+                        value={phoneNumber2}
+                        error={fieldErrors.phone_number_2}
+                        onChange={(value) => updateCandidateField("phone_number_2", value, setPhoneNumber2)}
+                        onBlur={() => setPhoneNumber2((value) => formatGuatemalaPhone(value))}
+                        type="tel"
+                        autoComplete="tel"
+                        placeholder="Deuxième numéro"
+                        maxLength={30}
+                      />
                     </>
                   )}
-                  {step === 0 && <CandidateInput
-                    id="candidate-phone-1"
-                    label="Téléphone 1"
-                    value={phoneNumber1}
-                    error={fieldErrors.phone_number_1}
-                    onChange={(value) => updateCandidateField("phone_number_1", value, setPhoneNumber1)}
-                    onBlur={() => setPhoneNumber1((value) => formatGuatemalaPhone(value))}
-                    required
-                    type="tel"
-                    autoComplete="tel"
-                    placeholder="Ex. +502 5555 1234"
-                    maxLength={30}
-                  />}
-                  {step === 0 && <CandidateInput
-                    id="candidate-phone-2"
-                    label="Téléphone 2 (facultatif)"
-                    value={phoneNumber2}
-                    error={fieldErrors.phone_number_2}
-                    onChange={(value) => updateCandidateField("phone_number_2", value, setPhoneNumber2)}
-                    onBlur={() => setPhoneNumber2((value) => formatGuatemalaPhone(value))}
-                    type="tel"
-                    autoComplete="tel"
-                    placeholder="Deuxième numéro"
-                    maxLength={30}
-                  />}
                 </div>
               </section>
             )}
             {step > 0 && (
-              <div className="space-y-2">
+              <div className="space-y-5">
                 {currentSection?.code === "practical_exercises" && (
                   <section className="mb-5 rounded-2xl border border-[#cfdcc5] bg-[#f8fbf5] p-5 sm:p-6">
-                    <label htmlFor="new-practical-task" className="mb-2 block text-base font-extrabold text-[#35482e]">
+                    <label htmlFor="new-practical-task" className="mb-2 block text-2xl font-extrabold text-[#35482e]">
                       Ajouter un exercice pratique
                     </label>
-                    <p className="mb-4 text-sm text-[#64715f]">
+                    <p className="mb-4 text-xl text-[#64715f]">
                       L’exercice sera conservé et proposé pour les prochains candidats.
                     </p>
                     <div className="flex flex-col gap-3 sm:flex-row">
@@ -987,19 +1036,19 @@ function InterviewForm({
                           void addPracticalTask()
                         }}
                         placeholder="Ex. Trier des légumes"
-                        className="min-w-0 flex-1 rounded-xl border border-[#d9e3d2] bg-white px-4 py-3 text-base text-[#24351e] outline-none transition placeholder:text-[#99a295] focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
+                        className="min-w-0 flex-1 rounded-xl border border-[#d9e3d2] bg-white px-5 py-5 text-2xl text-[#24351e] outline-none transition placeholder:text-[#99a295] focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
                       />
                       <button
                         type="button"
                         onClick={() => void addPracticalTask()}
                         disabled={addingPracticalTask || !newPracticalTask.trim()}
-                        className="rounded-xl bg-[#4f7818] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#416414] disabled:cursor-not-allowed disabled:opacity-50"
+                        className="rounded-xl bg-[#4f7818] px-6 py-5 text-xl font-extrabold text-white transition hover:bg-[#416414] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {addingPracticalTask ? "Enregistrement…" : "Ajouter"}
                       </button>
                     </div>
                     {practicalTaskMessage && (
-                      <p className="mt-3 text-sm font-semibold text-[#53634e]" role="status">
+                      <p className="mt-3 text-xl font-semibold text-[#53634e]" role="status">
                         {practicalTaskMessage}
                       </p>
                     )}
@@ -1029,7 +1078,7 @@ function InterviewForm({
                   <div className="rounded-2xl border border-[#dfe8d8] bg-white p-5 transition-colors focus-within:border-[#668f20] sm:p-6">
                     <label
                       htmlFor="general-information-comment"
-                      className="mb-4 block text-base font-semibold leading-6 text-[#24351e]"
+                      className="mb-4 block text-2xl font-semibold leading-9 text-[#24351e]"
                     >
                       Commentaires
                     </label>
@@ -1040,7 +1089,7 @@ function InterviewForm({
                       value={generalInformationComment}
                       onChange={(event) => setGeneralInformationComment(event.target.value)}
                       placeholder="Indiquez toute autre information familiale pertinente ici"
-                      className="w-full resize-y rounded-xl border border-[#d9e3d2] bg-[#fbfcfa] px-4 py-3 text-base leading-6 text-[#24351e] outline-none transition placeholder:text-[#99a295] focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
+                      className="w-full resize-y rounded-xl border border-[#d9e3d2] bg-[#fbfcfa] px-5 py-5 text-2xl leading-9 text-[#24351e] outline-none transition placeholder:text-[#99a295] focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
                     />
                   </div>
                 )}
@@ -1048,7 +1097,7 @@ function InterviewForm({
             )}
 
             {pageError && (
-              <div className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800" role="alert">{pageError}</div>
+              <div className="mt-6 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-xl font-semibold text-red-800" role="alert">{pageError}</div>
             )}
 
             <div className="mt-8 flex items-center justify-between gap-4 border-t border-[#dfe7d9] pt-6">
@@ -1060,7 +1109,7 @@ function InterviewForm({
                     setPageError("")
                     window.scrollTo({ top: 0, behavior: "smooth" })
                   }}
-                  className="rounded-xl px-4 py-3 text-sm font-extrabold text-[#687565] transition hover:bg-white hover:text-[#35482e]"
+                  className="rounded-xl px-5 py-4 text-xl font-extrabold text-[#687565] transition hover:bg-white hover:text-[#35482e]"
                 >
                   ← Précédent
                 </button>
@@ -1068,7 +1117,7 @@ function InterviewForm({
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex min-w-36 items-center cursor-pointer justify-center gap-2 rounded-xl bg-[#4f7818] px-6 py-3.5 text-sm font-extrabold text-white shadow-[0_10px_24px_rgba(79,120,24,0.20)] transition hover:bg-[#416414] disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex min-w-44 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#4f7818] px-7 py-5 text-xl font-extrabold text-white shadow-[0_10px_24px_rgba(79,120,24,0.20)] transition hover:bg-[#416414] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {submitting ? "Enregistrement…" : step === totalSteps - 1 ? "Terminer l’entrevue" : "Continuer →"}
               </button>
@@ -1079,7 +1128,7 @@ function InterviewForm({
                   type="button"
                   onClick={() => void saveDraftAndExit()}
                   disabled={submitting}
-                  className="rounded-xl border border-[#d7e1d0] bg-white px-4 py-3 text-sm font-bold text-[#486718] hover:bg-[#f7faf5] disabled:opacity-50"
+                  className="rounded-xl border border-[#d7e1d0] bg-white px-5 py-4 text-xl font-bold text-[#486718] hover:bg-[#f7faf5] disabled:opacity-50"
                 >
                   Enregistrer le brouillon et quitter
                 </button>
@@ -1088,7 +1137,7 @@ function InterviewForm({
                     type="button"
                     onClick={() => void restartInterview()}
                     disabled={submitting}
-                    className="rounded-xl border border-red-200 bg-white px-4 py-3 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    className="rounded-xl border border-red-200 bg-white px-5 py-4 text-xl font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
                   >
                     Recommencer lâ€™entrevue
                   </button>

@@ -188,11 +188,11 @@ export default function CandidatePicker({
             />
           )}
           <div className="min-w-0">
-            {!selectionHeader && <p className="text-xs font-bold text-[#486718]">Candidat sélectionné</p>}
+            {!selectionHeader && <p className="text-lg font-bold text-[#486718]">Candidat sélectionné</p>}
             <p className={selectionHeader
-              ? "break-words text-lg leading-tight font-black text-[#24351e] sm:text-xl"
-              : "mt-1 text-xl font-black leading-tight break-words text-[#24351e] sm:text-2xl"}>{selectedName}</p>
-            {selectedNumber && <p className="text-sm font-bold text-[#486718]">Nº {selectedNumber}</p>}
+              ? "break-words text-2xl leading-tight font-black text-[#24351e] sm:text-3xl"
+              : "mt-1 break-words text-2xl font-black leading-tight text-[#24351e] sm:text-3xl"}>{selectedName}</p>
+            {selectedNumber && <p className="text-xl font-bold text-[#486718]">Nº {selectedNumber}</p>}
           </div>
         </div>
         {canClearSelection && <button
@@ -215,8 +215,8 @@ export default function CandidatePicker({
   }
 
   return (
-    <div className="space-y-2">
-      <label htmlFor={inputId} className="block text-sm font-bold">Rechercher un candidat</label>
+    <div className="space-y-3">
+      <label htmlFor={inputId} className="block text-xl font-bold">Rechercher un candidat</label>
       <div
         ref={dropdownRef}
         className="relative"
@@ -268,7 +268,7 @@ export default function CandidatePicker({
               }
             }}
             placeholder={searchByNumber ? "Prénom, nom ou numéro" : "Prénom ou nom"}
-            className="min-w-0 flex-1 rounded-l-xl px-4 py-3 outline-none"
+            className="min-w-0 flex-1 rounded-l-xl px-5 py-5 text-2xl outline-none"
           />
           <button
             type="button"
@@ -285,7 +285,7 @@ export default function CandidatePicker({
                 inputRef.current?.blur()
               }
             }}
-            className="grid w-12 shrink-0 place-items-center rounded-r-xl border-l border-[#d9e3d2] text-[#486718] hover:bg-[#edf3e7] disabled:opacity-40"
+            className="grid w-16 shrink-0 place-items-center rounded-r-xl border-l border-[#d9e3d2] text-[#486718] hover:bg-[#edf3e7] disabled:opacity-40"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" className={`h-5 w-5 ${listOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2">
               <path d="m6 9 6 6 6-6" />
@@ -294,7 +294,7 @@ export default function CandidatePicker({
         </div>
         {listOpen && (
           <div className="absolute top-full z-20 mt-1 w-full rounded-xl border border-[#d9e3d2] bg-white shadow-lg">
-            <ul id={listId} role="listbox" aria-label="Liste des candidats" className="max-h-60 divide-y divide-[#dfe8d8] overflow-y-auto overscroll-contain rounded-xl">
+            <ul id={listId} role="listbox" aria-label="Liste des candidats" className="max-h-96 divide-y divide-[#dfe8d8] overflow-y-auto overscroll-contain rounded-xl">
               {matches.map((candidate, index) => (
                 <li
                   key={candidate.id}
@@ -306,7 +306,7 @@ export default function CandidatePicker({
                     selectCandidate(candidate)
                     inputRef.current?.blur()
                   }}
-                  className={`flex cursor-pointer items-center justify-between gap-3 px-4 py-3 hover:bg-[#edf3e7] ${index === highlightedIndex ? "bg-[#edf3e7]" : ""}`}
+                  className={`flex cursor-pointer items-center justify-between gap-3 px-5 py-4 text-xl hover:bg-[#edf3e7] ${index === highlightedIndex ? "bg-[#edf3e7]" : ""}`}
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     {showFacePhotos && (
@@ -314,31 +314,31 @@ export default function CandidatePicker({
                         candidateId={candidate.id}
                         photoUrl={candidate.first_photo_url}
                         online={online}
-                        className="h-10 w-10 shrink-0 rounded-lg"
+                        className="h-14 w-14 shrink-0 rounded-lg"
                       />
                     )}
                     <span>{candidate.name} {candidate.surname}</span>
                   </div>
-                  {candidate.candidate_number && <span className="text-sm font-bold text-[#64715f]">Nº {candidate.candidate_number}</span>}
+                  {candidate.candidate_number && <span className="text-xl font-bold text-[#64715f]">Nº {candidate.candidate_number}</span>}
                 </li>
               ))}
             </ul>
             {matches.length === 0 && (
-              <p role="status" className="px-4 py-3 text-sm text-[#64715f]">Aucun candidat trouvé.</p>
+              <p role="status" className="px-5 py-4 text-xl text-[#64715f]">Aucun candidat trouvé.</p>
             )}
           </div>
         )}
       </div>
       {candidates.length === 0 && !online && (
-        <p role="status" className="text-sm text-[#64715f]">Téléchargez la liste une première fois en ligne ou saisissez le candidat manuellement.</p>
+        <p role="status" className="text-xl text-[#64715f]">Téléchargez la liste une première fois en ligne ou saisissez le candidat manuellement.</p>
       )}
       {online && needsSignIn && !showSignIn && (
-        <button type="button" onClick={() => setShowSignIn(true)} className="text-sm font-bold text-[#486718] underline">
+        <button type="button" onClick={() => setShowSignIn(true)} className="text-xl font-bold text-[#486718] underline">
           Se connecter pour télécharger la liste
         </button>
       )}
       {online && loadError && (!needsSignIn || showSignIn) && (
-        <p role="status" className="text-sm text-[#8a321c]">{loadError}</p>
+        <p role="status" className="text-xl text-[#8a321c]">{loadError}</p>
       )}
       {online && showSignIn && (
         <fieldset
@@ -350,23 +350,23 @@ export default function CandidatePicker({
             }
           }}
         >
-          <legend className="px-1 text-sm font-bold">Compte du portail</legend>
-          <label className="grid gap-1 text-sm font-semibold">
+          <legend className="px-1 text-xl font-bold">Compte du portail</legend>
+          <label className="grid gap-1 text-xl font-semibold">
             Nom d’utilisateur
-            <input autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} className="min-w-0 rounded-lg border border-[#dfe8d8] px-3 py-2" />
+            <input autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} className="min-w-0 rounded-lg border border-[#dfe8d8] px-4 py-3 text-xl" />
           </label>
-          <label className="grid gap-1 text-sm font-semibold">
+          <label className="grid gap-1 text-xl font-semibold">
             Mot de passe
-            <input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} className="min-w-0 rounded-lg border border-[#dfe8d8] px-3 py-2" />
+            <input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} className="min-w-0 rounded-lg border border-[#dfe8d8] px-4 py-3 text-xl" />
           </label>
           <div className="flex flex-wrap gap-3 sm:col-span-2">
-            <button type="button" disabled={signingIn || !username.trim() || !password} onClick={() => void downloadAfterSignIn()} className="rounded-lg bg-[#5d861b] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+            <button type="button" disabled={signingIn || !username.trim() || !password} onClick={() => void downloadAfterSignIn()} className="rounded-lg bg-[#5d861b] px-5 py-3 text-xl font-bold text-white disabled:opacity-50">
               {signingIn ? "Téléchargement…" : "Se connecter"}
             </button>
             <button type="button" disabled={signingIn} onClick={() => {
               setPassword("")
               setShowSignIn(false)
-            }} className="px-3 py-2 text-sm font-bold">
+            }} className="px-4 py-3 text-xl font-bold">
               Annuler
             </button>
           </div>
