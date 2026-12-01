@@ -6,6 +6,7 @@ import {
   refreshInterviewQuestionsCache,
 } from "../../offline/interviewQuestionsCache"
 import PendingSyncNotice from "./PendingSyncNotice"
+import NearbyTabletStatus from "./NearbyTabletStatus"
 
 function activeSections(definition: Awaited<ReturnType<typeof getLocalInterviewFormDefinition>>) {
   const sectionIdsWithFields = new Set([
@@ -52,6 +53,7 @@ const Home = () => {
           <p className="font-bold text-[#64715f]">Choisissez une section</p>
         </header>
         <PendingSyncNotice />
+        <NearbyTabletStatus />
 
         <section className="w-full max-w-xl py-10 sm:py-14" aria-label="Sections de l’entrevue">
           <div className="space-y-4">

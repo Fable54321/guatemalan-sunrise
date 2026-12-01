@@ -34,6 +34,7 @@ export default function CandidatePicker({
 }) {
   const [candidates, setCandidates] = useState<RosterCandidate[]>([])
   const [pendingNumbers, setPendingNumbers] = useState<Map<number, string>>(() => new Map())
+  const [pendingPhotoCandidateIds, setPendingPhotoCandidateIds] = useState<Set<number>>(() => new Set())
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState(false)
   const [highlightedId, setHighlightedId] = useState<number>()
@@ -82,13 +83,16 @@ export default function CandidatePicker({
       void Promise.all([getPendingCandidatePhotos(), getCachedCandidateRoster()]).then(([uploads, cached]) => {
         if (read !== latestRead) return
         const numbers = new Map<number, string>()
+        const photoCandidateIds = new Set<number>()
         for (const upload of uploads) {
+          if (upload.candidateId !== undefined) photoCandidateIds.add(upload.candidateId)
           if (upload.assignNumber && upload.candidateId !== undefined) {
             numbers.set(upload.candidateId, upload.candidateNumber)
           }
         }
         if (cached) setCandidates(cached)
         setPendingNumbers(numbers)
+        setPendingPhotoCandidateIds(photoCandidateIds)
       }).catch(() => undefined)
     }
     loadPendingNumbers()
@@ -152,7 +156,15 @@ export default function CandidatePicker({
     const name = normalize(`${candidate.name} ${candidate.surname}`)
     const number = searchByNumber ? normalize(candidate.candidate_number ?? "") : ""
     return searchTerms.every((term) => name.includes(term) || number.includes(term))
-  })).sort((left, right) => Number(Boolean(right.candidate_number)) - Number(Boolean(left.candidate_number)))
+  })).sort((left, right) => {
+    const leftHasPhoto = Boolean(left.first_photo_url) || pendingPhotoCandidateIds.has(left.id)
+    const rightHasPhoto = Boolean(right.first_photo_url) || pendingPhotoCandidateIds.has(right.id)
+    const photoDifference = Number(rightHasPhoto) - Number(leftHasPhoto)
+    if (photoDifference !== 0) return photoDifference
+    const numberDifference = Number(Boolean(right.candidate_number)) - Number(Boolean(left.candidate_number))
+    if (numberDifference !== 0) return numberDifference
+    return `${left.name} ${left.surname}`.localeCompare(`${right.name} ${right.surname}`, "fr", { sensitivity: "base" })
+  })
   if (searchByNumber && searchText) {
     const exactMatch = matches.findIndex((candidate) => normalize(candidate.candidate_number ?? "") === searchText)
     if (exactMatch > 0) matches.unshift(...matches.splice(exactMatch, 1))

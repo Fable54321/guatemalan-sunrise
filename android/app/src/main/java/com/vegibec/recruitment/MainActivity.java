@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(RecruitmentSessionPlugin.class);
+        registerPlugin(NearbySyncPlugin.class);
         super.onCreate(savedInstanceState);
     }
 
