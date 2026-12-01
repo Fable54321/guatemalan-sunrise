@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useOutletContext, useParams } from "rea
 import CandidatePicker from "../CandidatePicker"
 import type { RosterCandidate } from "../../api/candidateRoster"
 import {
+  createPracticalTask,
   type AnswerValue,
   type InterviewSection,
   type InterviewQuestion,
@@ -11,8 +12,10 @@ import {
 } from "../../api/candidateInterviews"
 import {
   LEGACY_INTERVIEW_DRAFT_ID,
+  getCustomPracticalTasks,
   getPendingInterviews,
   queueInterview,
+  saveCustomPracticalTask,
   subscribeToPendingInterviews,
 } from "../../offline/interviewDb"
 import { flushInterviewDraft, hasInterviewDraftContent, loadInterviewDraft, scheduleInterviewDraftSave } from "../../offline/interviewDrafts"
@@ -225,7 +228,7 @@ function PracticalTaskField({
   task: PracticalTask
   value?: number
   error?: string
-  onChange: (value: number) => void
+  onChange: (value: number | undefined) => void
 }) {
   const errorId = `practical-task-${task.id}-error`
 
@@ -237,7 +240,7 @@ function PracticalTaskField({
       aria-describedby={error ? errorId : undefined}
     >
       <legend className="mb-4 text-base font-semibold leading-6 text-[#24351e]">
-        {task.description}
+        {task.description} <span className="text-sm font-medium text-[#758271]">(facultatif)</span>
       </legend>
       <div className="flex flex-wrap gap-2 sm:gap-3">
         {[1, 2, 3, 4, 5].map((rating) => (
@@ -260,6 +263,15 @@ function PracticalTaskField({
           1 = faible · 5 = excellent
         </span>
       </div>
+      {value !== undefined && (
+        <button
+          type="button"
+          onClick={() => onChange(undefined)}
+          className="mt-4 text-sm font-bold text-[#64715f] underline decoration-[#aeb9aa] underline-offset-4 hover:text-[#35482e]"
+        >
+          Effacer la note et ne pas évaluer
+        </button>
+      )}
       {error && (
         <p id={errorId} className="mt-3 text-sm font-semibold text-red-700" role="alert">
           {error}
@@ -339,6 +351,7 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
   const [configuredSections, setConfiguredSections] = useState<InterviewSection[]>([])
   const [questions, setQuestions] = useState<InterviewQuestion[]>([])
   const [practicalTasks, setPracticalTasks] = useState<PracticalTask[]>([])
+  const [customPracticalTasks, setCustomPracticalTasks] = useState<PracticalTask[]>([])
   const [answers, setAnswers] = useState<Record<number, AnswerValue>>({})
   const [practicalTaskAnswers, setPracticalTaskAnswers] = useState<PracticalTaskAnswers>({})
   const [candidateId, setCandidateId] = useState<number>()
@@ -356,6 +369,9 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
   const [draftUnavailable, setDraftUnavailable] = useState(false)
   const [isOnline, setIsOnline] = useState(() => navigator.onLine)
   const [pendingCount, setPendingCount] = useState(0)
+  const [newPracticalTask, setNewPracticalTask] = useState("")
+  const [addingPracticalTask, setAddingPracticalTask] = useState(false)
+  const [practicalTaskMessage, setPracticalTaskMessage] = useState("")
 
   useEffect(() => {
     let active = true
@@ -363,12 +379,14 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
     void Promise.all([
       getLocalInterviewFormDefinition(),
       resumeDraftId ? loadInterviewDraft(resumeDraftId) : Promise.resolve(null),
+      getCustomPracticalTasks().catch(() => null),
     ])
-      .then(([definition, draft]) => {
+      .then(([definition, draft, savedCustomTasks]) => {
         if (!active) return
         setConfiguredSections(definition.sections)
         setQuestions(definition.questions)
         setPracticalTasks(definition.practical_tasks)
+        setCustomPracticalTasks(savedCustomTasks ?? [])
         if (!draft) {
           if (resumeDraftId) setDraftUnavailable(true)
           return
@@ -484,6 +502,9 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
     ...visibleCurrentQuestions.map((field) => ({ kind: "question" as const, field })),
     ...currentPracticalTasks.map((field) => ({ kind: "practicalTask" as const, field })),
   ].sort((left, right) => {
+    if (currentSection?.code === "practical_exercises" && left.kind !== right.kind) {
+      return left.kind === "practicalTask" ? -1 : 1
+    }
     const orderDifference = left.field.display_order - right.field.display_order
     if (orderDifference !== 0) return orderDifference
     if (left.kind !== right.kind) return left.kind === "practicalTask" ? -1 : 1
@@ -569,6 +590,7 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
         candidate,
         answers: submittedAnswers,
         practicalTaskAnswers,
+        customPracticalTasks,
         generalInformationComment,
       })
       await queueInterview({
@@ -576,6 +598,7 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
         candidate,
         answers: submittedAnswers,
         practicalTaskAnswers,
+        customPracticalTasks,
         generalInformationComment: generalInformationComment.trim(),
         createdAt: new Date().toISOString(),
         attempts: 0,
@@ -626,13 +649,69 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
     })
   }
 
-  const updatePracticalTaskAnswer = (practicalTaskId: string, value: number) => {
-    setPracticalTaskAnswers((current) => ({ ...current, [practicalTaskId]: value }))
+  const updatePracticalTaskAnswer = (practicalTaskId: string, value: number | undefined) => {
+    setPracticalTaskAnswers((current) => {
+      const next = { ...current }
+      if (value === undefined) delete next[practicalTaskId]
+      else next[practicalTaskId] = value
+      return next
+    })
     setFieldErrors((current) => {
       const next = { ...current }
       delete next[practicalTaskId]
       return next
     })
+  }
+
+  const addPracticalTask = async () => {
+    const description = newPracticalTask.trim()
+    if (!description || addingPracticalTask) return
+    if (practicalTasks.some((task) => task.description.trim().toLocaleLowerCase() === description.toLocaleLowerCase())) {
+      setPracticalTaskMessage("Cet exercice pratique existe déjà.")
+      return
+    }
+
+    const section = configuredSections.find((item) => item.code === "practical_exercises")
+    if (!section) {
+      setPracticalTaskMessage("La section des exercices pratiques est introuvable.")
+      return
+    }
+
+    const task: PracticalTask = {
+      id: crypto.randomUUID(),
+      section_id: section.id,
+      section_code: section.code,
+      description,
+      display_order: Math.max(0, ...practicalTasks.map((item) => item.display_order)) + 1,
+    }
+
+    setAddingPracticalTask(true)
+    setPracticalTaskMessage("")
+    try {
+      await saveCustomPracticalTask(task)
+      setPracticalTasks((current) => [...current, task])
+      setCustomPracticalTasks((current) => [...current, task])
+      setNewPracticalTask("")
+
+      if (!navigator.onLine) {
+        setPracticalTaskMessage("Exercice enregistré sur cet appareil. Il sera partagé lors de la prochaine synchronisation.")
+        return
+      }
+
+      try {
+        const savedTask = await createPracticalTask(task)
+        await saveCustomPracticalTask(savedTask)
+        setPracticalTasks((current) => current.map((item) => item.id === savedTask.id ? savedTask : item))
+        setCustomPracticalTasks((current) => current.map((item) => item.id === savedTask.id ? savedTask : item))
+        setPracticalTaskMessage("Exercice enregistré. Il restera disponible pour les prochains candidats.")
+      } catch {
+        setPracticalTaskMessage("Exercice enregistré sur cet appareil. Il sera partagé lors de la prochaine synchronisation.")
+      }
+    } catch {
+      setPracticalTaskMessage("Impossible d’enregistrer cet exercice sur l’appareil.")
+    } finally {
+      setAddingPracticalTask(false)
+    }
   }
 
   const updateCandidateField = (
@@ -833,6 +912,48 @@ function InterviewForm({ resumeDraftId }: { resumeDraftId?: string }) {
             )}
             {step > 0 && (
               <div className="space-y-2">
+                {currentSection?.code === "practical_exercises" && (
+                  <section className="mb-5 rounded-2xl border border-[#cfdcc5] bg-[#f8fbf5] p-5 sm:p-6">
+                    <label htmlFor="new-practical-task" className="mb-2 block text-base font-extrabold text-[#35482e]">
+                      Ajouter un exercice pratique
+                    </label>
+                    <p className="mb-4 text-sm text-[#64715f]">
+                      L’exercice sera conservé et proposé pour les prochains candidats.
+                    </p>
+                    <div className="flex flex-col gap-3 sm:flex-row">
+                      <input
+                        id="new-practical-task"
+                        type="text"
+                        maxLength={300}
+                        value={newPracticalTask}
+                        onChange={(event) => {
+                          setNewPracticalTask(event.target.value)
+                          setPracticalTaskMessage("")
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key !== "Enter") return
+                          event.preventDefault()
+                          void addPracticalTask()
+                        }}
+                        placeholder="Ex. Trier des légumes"
+                        className="min-w-0 flex-1 rounded-xl border border-[#d9e3d2] bg-white px-4 py-3 text-base text-[#24351e] outline-none transition placeholder:text-[#99a295] focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void addPracticalTask()}
+                        disabled={addingPracticalTask || !newPracticalTask.trim()}
+                        className="rounded-xl bg-[#4f7818] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#416414] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {addingPracticalTask ? "Enregistrement…" : "Ajouter"}
+                      </button>
+                    </div>
+                    {practicalTaskMessage && (
+                      <p className="mt-3 text-sm font-semibold text-[#53634e]" role="status">
+                        {practicalTaskMessage}
+                      </p>
+                    )}
+                  </section>
+                )}
                 {currentFields.map((item) => item.kind === "question" ? (
                   <QuestionField
                     key={`question-${item.field.id}`}

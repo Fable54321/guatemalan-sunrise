@@ -1,20 +1,18 @@
 import {
   archiveInterviewDraft,
+  deleteNativeInterviewDraft,
   getNativeInterviewDraft,
   isNativeArchiveAvailable,
   readNativeInterviewDraft,
   type NativePackageRecord,
 } from "../native/nativeArchive"
-import { getInterviewDraft, listInterviewDrafts, saveInterviewDraft, type InterviewDraft } from "./interviewDb"
+import { getInterviewDraft, listInterviewDrafts, removeInterviewDraft, saveInterviewDraft, type InterviewDraft } from "./interviewDb"
 
 const scheduled = new Map<string, { draft: InterviewDraft; timer: number }>()
 const writing = new Map<string, Promise<void>>()
 
 export function hasInterviewDraftContent(draft: Omit<InterviewDraft, "updatedAt">) {
-  const { candidate } = draft
-  return candidate.candidateId !== undefined
-    || [candidate.firstName, candidate.lastName, candidate.phoneNumber1, candidate.phoneNumber2, draft.generalInformationComment]
-      .some((value) => value?.trim())
+  return Boolean(draft.generalInformationComment?.trim())
     || Object.keys(draft.answers).length > 0
     || Object.keys(draft.practicalTaskAnswers ?? {}).length > 0
 }
@@ -50,6 +48,17 @@ export function flushInterviewDraft(id: string) {
 export async function flushInterviewDrafts() {
   const draftIds = new Set([...writing.keys(), ...scheduled.keys()])
   await Promise.allSettled([...draftIds].map(flushInterviewDraft))
+}
+
+export async function deleteInterviewDraft(id: string) {
+  const pending = scheduled.get(id)
+  if (pending) window.clearTimeout(pending.timer)
+  scheduled.delete(id)
+  await (writing.get(id) ?? Promise.resolve()).catch(() => undefined)
+  await Promise.all([
+    removeInterviewDraft(id),
+    deleteNativeInterviewDraft(id),
+  ])
 }
 
 export async function loadInterviewDraft(id: string) {

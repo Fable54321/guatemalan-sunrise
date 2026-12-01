@@ -1,7 +1,7 @@
 import { Capacitor } from "@capacitor/core"
 import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from "@capacitor-community/sqlite"
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem"
-import type { AnswerValue, CandidateDetails, PracticalTaskAnswers } from "../api/candidateInterviews"
+import type { AnswerValue, CandidateDetails, PracticalTask, PracticalTaskAnswers } from "../api/candidateInterviews"
 import { LEGACY_INTERVIEW_DRAFT_ID, type InterviewDraft } from "../offline/interviewDb"
 
 const DATABASE_NAME = "vegibec_recruitment"
@@ -145,6 +145,7 @@ export async function archiveInterview(input: {
   candidate: CandidateDetails
   answers: Record<number, AnswerValue>
   practicalTaskAnswers: PracticalTaskAnswers
+  customPracticalTasks: PracticalTask[]
   generalInformationComment: string
 }) {
   if (!isNativeArchiveAvailable()) return
@@ -155,6 +156,7 @@ export async function archiveInterview(input: {
     candidate: input.candidate,
     answers: input.answers,
     practicalTaskAnswers: input.practicalTaskAnswers,
+    customPracticalTasks: input.customPracticalTasks,
     generalInformationComment: input.generalInformationComment,
   }
   const record: NativePackageRecord = {

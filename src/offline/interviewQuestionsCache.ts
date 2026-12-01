@@ -2,15 +2,26 @@ import {
   getInterviewQuestions,
   type InterviewFormDefinition,
 } from "../api/candidateInterviews"
-import { cacheInterviewFormDefinition, getCachedInterviewFormDefinition } from "./interviewDb"
+import {
+  cacheInterviewFormDefinition,
+  getCachedInterviewFormDefinition,
+  getCustomPracticalTasks,
+} from "./interviewDb"
 import bundledForm from "./bundledInterviewForm.json"
 
 // The bundled snapshot uses the same question and task IDs as the server.
 const fallbackForm = bundledForm as InterviewFormDefinition
 
 export async function getLocalInterviewFormDefinition() {
-  const cached = await getCachedInterviewFormDefinition().catch(() => null)
-  return cached && isUsableForm(cached) ? cached : fallbackForm
+  const [cached, customTasks] = await Promise.all([
+    getCachedInterviewFormDefinition().catch(() => null),
+    getCustomPracticalTasks().catch(() => null),
+  ])
+  const base = cached && isUsableForm(cached) ? cached : fallbackForm
+  const practicalTasks = new Map(base.practical_tasks.map((task) => [task.id, task]))
+  customTasks?.forEach((task) => practicalTasks.set(task.id, task))
+
+  return { ...base, practical_tasks: [...practicalTasks.values()] }
 }
 
 function isUsableForm(form: InterviewFormDefinition) {

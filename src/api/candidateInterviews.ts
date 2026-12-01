@@ -91,13 +91,33 @@ export async function getInterviewQuestions() {
   return parseResponse<InterviewFormDefinition>(response)
 }
 
+export async function createPracticalTask(task: PracticalTask) {
+  const response = await recruitmentRequest("/candidate-interviews/practical-tasks", {
+    method: "POST",
+    signal: AbortSignal.timeout(15000),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      id: task.id,
+      description: task.description,
+    }),
+  })
+
+  const result = await parseResponse<{ practical_task: PracticalTask }>(response)
+  return result.practical_task
+}
+
 export async function createInterview(
   candidate: CandidateDetails,
   answers: QuestionAnswers,
   practicalTaskAnswers: PracticalTaskAnswers,
   clientSubmissionId: string,
   generalInformationComment = "",
+  customPracticalTasks: PracticalTask[] = [],
 ) {
+  for (const task of customPracticalTasks) {
+    await createPracticalTask(task)
+  }
+
   const comment = generalInformationComment.trim()
   const response = await recruitmentRequest("/candidate-interviews", {
     method: "POST",

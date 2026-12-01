@@ -2,6 +2,7 @@ import type {
   AnswerValue,
   CandidateDetails,
   InterviewFormDefinition,
+  PracticalTask,
   PracticalTaskAnswers,
 } from "../api/candidateInterviews"
 import type { RosterCandidate } from "../api/candidateRoster"
@@ -13,6 +14,7 @@ const DRAFT_STORE = "drafts"
 const PENDING_STORE = "pendingInterviews"
 const FORM_CACHE_KEY = "activeInterviewForm"
 const ROSTER_CACHE_KEY = "candidateRoster"
+const CUSTOM_PRACTICAL_TASKS_CACHE_KEY = "customPracticalTasks"
 export const LEGACY_INTERVIEW_DRAFT_ID = "currentInterview"
 const pendingInterviewsChanged = new EventTarget()
 
@@ -37,6 +39,7 @@ export type PendingInterview = {
   candidate: CandidateDetails
   answers: Record<number, AnswerValue>
   practicalTaskAnswers?: PracticalTaskAnswers
+  customPracticalTasks?: PracticalTask[]
   generalInformationComment?: string
   createdAt: string
   attempts: number
@@ -135,6 +138,16 @@ export const cacheInterviewFormDefinition = (definition: InterviewFormDefinition
 
 export const getCachedInterviewFormDefinition = () => getCachedValue<InterviewFormDefinition>(FORM_CACHE_KEY)
 
+export const getCustomPracticalTasks = () =>
+  getCachedValue<PracticalTask[]>(CUSTOM_PRACTICAL_TASKS_CACHE_KEY)
+
+export async function saveCustomPracticalTask(task: PracticalTask) {
+  const current = await getCustomPracticalTasks() ?? []
+  const next = [...current.filter((item) => item.id !== task.id), task]
+  await cacheValue(CUSTOM_PRACTICAL_TASKS_CACHE_KEY, next)
+  return next
+}
+
 export const cacheCandidateRoster = (candidates: RosterCandidate[]) => cacheValue(ROSTER_CACHE_KEY, candidates)
 
 export const getCachedCandidateRoster = () => getCachedValue<RosterCandidate[]>(ROSTER_CACHE_KEY)
@@ -181,6 +194,13 @@ export async function listInterviewDrafts() {
   const drafts = await requestResult(transaction.objectStore(DRAFT_STORE).getAll()) as InterviewDraft[]
   await transactionComplete(transaction)
   return drafts
+}
+
+export async function removeInterviewDraft(id: string) {
+  const database = await openDatabase()
+  const transaction = database.transaction(DRAFT_STORE, "readwrite")
+  transaction.objectStore(DRAFT_STORE).delete(id)
+  await transactionComplete(transaction)
 }
 
 export async function queueInterview(interview: PendingInterview, draftId?: string) {

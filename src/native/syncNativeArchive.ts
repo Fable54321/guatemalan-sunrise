@@ -1,5 +1,5 @@
 import { Directory, Filesystem } from "@capacitor/filesystem"
-import { createInterview, needsCandidateLink, type AnswerValue, type CandidateDetails, type PracticalTaskAnswers } from "../api/candidateInterviews"
+import { createInterview, needsCandidateLink, type AnswerValue, type CandidateDetails, type PracticalTask, type PracticalTaskAnswers } from "../api/candidateInterviews"
 import { uploadCandidatePhotos } from "../api/candidatePhotos"
 import { SignInRequired } from "../api/recruitmentSession"
 import { rememberSyncedCandidateNumber } from "../offline/candidateRosterCache"
@@ -10,6 +10,7 @@ type InterviewPayload = {
   candidate: CandidateDetails
   answers: Record<number, AnswerValue>
   practicalTaskAnswers: PracticalTaskAnswers
+  customPracticalTasks?: PracticalTask[]
   generalInformationComment: string
 }
 
@@ -52,6 +53,7 @@ export async function syncNativeArchive(queuedIds: Set<string>) {
           payload.practicalTaskAnswers,
           payload.clientSubmissionId,
           payload.generalInformationComment,
+          payload.customPracticalTasks ?? [],
         )
         await updateNativePackageStatus(record.id, "synced", { serverId: result.interview.id })
         continue

@@ -39,6 +39,7 @@ async function runSync(): Promise<SyncResult> {
         interview.practicalTaskAnswers ?? {},
         interview.clientSubmissionId,
         interview.generalInformationComment ?? "",
+        interview.customPracticalTasks ?? [],
       )
       await updateNativePackageStatus(interview.clientSubmissionId, "synced", {
         serverId: result.interview.id,

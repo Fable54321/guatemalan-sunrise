@@ -5,7 +5,7 @@ import type { RosterCandidate } from "../../api/candidateRoster"
 import { SignInRequired, signInForSync } from "../../api/recruitmentSession"
 import { isNativeArchiveAvailable, listNativePackages, type NativePackageRecord } from "../../native/nativeArchive"
 import { getPendingInterviews, subscribeToPendingInterviews, type InterviewDraft, type PendingInterview } from "../../offline/interviewDb"
-import { flushInterviewDrafts, listResumableInterviewDrafts } from "../../offline/interviewDrafts"
+import { deleteInterviewDraft, flushInterviewDrafts, listResumableInterviewDrafts } from "../../offline/interviewDrafts"
 import { refreshCandidateRoster } from "../../offline/candidateRosterCache"
 import { warmInterviewQuestionsCache } from "../../offline/interviewQuestionsCache"
 import { syncRecruitment } from "../../offline/syncRecruitment"
@@ -33,6 +33,7 @@ export default function LocalArchives() {
   const [password, setPassword] = useState("")
   const [repairId, setRepairId] = useState<string>()
   const [selectedCandidate, setSelectedCandidate] = useState<RosterCandidate>()
+  const [deletingDraftId, setDeletingDraftId] = useState<string>()
   const native = isNativeArchiveAvailable()
 
   const refresh = async () => {
@@ -117,6 +118,24 @@ export default function LocalArchives() {
     }
   }
 
+  async function deleteDraft(draft: InterviewDraft) {
+    const candidateName = `${draft.candidate.firstName ?? ""} ${draft.candidate.lastName ?? ""}`.trim()
+    if (!window.confirm(`Supprimer définitivement le brouillon${candidateName ? ` de ${candidateName}` : ""}?`)) return
+
+    setDeletingDraftId(draft.id)
+    setError("")
+    setMessage("")
+    try {
+      await deleteInterviewDraft(draft.id)
+      await refresh()
+      setMessage("Brouillon supprimé.")
+    } catch {
+      setError("Impossible de supprimer ce brouillon.")
+    } finally {
+      setDeletingDraftId(undefined)
+    }
+  }
+
   return (
     <main className="min-h-screen bg-[#f3f6ef] px-5 py-8 text-[#24351e] sm:px-8">
       <div className="mx-auto max-w-5xl">
@@ -166,10 +185,10 @@ export default function LocalArchives() {
               {drafts.map((draft) => {
                 const name = `${draft.candidate.firstName ?? ""} ${draft.candidate.lastName ?? ""}`.trim()
                 return (
-                  <li key={draft.id}>
+                  <li key={draft.id} className="flex flex-col gap-3 rounded-2xl border border-[#dfe8d8] bg-white p-4 shadow-sm sm:flex-row sm:items-center">
                     <Link
                       to={`/interviews/drafts/${encodeURIComponent(draft.id)}`}
-                      className="flex items-center justify-between gap-4 rounded-2xl border border-[#dfe8d8] bg-white p-4 shadow-sm hover:border-[#9ab773] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#668f20]"
+                      className="flex min-w-0 flex-1 items-center justify-between gap-4 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#668f20]"
                     >
                       <div className="min-w-0">
                         <p className="break-words font-black">{name || "Brouillon sans nom"}</p>
@@ -177,6 +196,14 @@ export default function LocalArchives() {
                       </div>
                       <span className="shrink-0 rounded-lg bg-[#eaf4db] px-3 py-2 text-sm font-bold text-[#486718]">Reprendre →</span>
                     </Link>
+                    <button
+                      type="button"
+                      disabled={deletingDraftId === draft.id}
+                      onClick={() => void deleteDraft(draft)}
+                      className="shrink-0 rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {deletingDraftId === draft.id ? "Suppression…" : "Supprimer"}
+                    </button>
                   </li>
                 )
               })}
