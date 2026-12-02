@@ -109,9 +109,9 @@ function summaryFrom(value: unknown): CompletedInterviewSummary | null {
       candidate.number,
     ),
     candidateName: firstString(
+      [firstName, lastName].filter(Boolean).join(" "),
       interview.candidate_name,
       candidate.full_name,
-      [firstName, lastName].filter(Boolean).join(" "),
     ) || "Candidat",
     photoUrl: firstString(
       interview.first_photo_url,

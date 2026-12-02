@@ -34,6 +34,20 @@ export async function getCandidatePhotos(candidateId: number) {
   return photos
 }
 
+export async function deleteAllCandidatePhotos(pin: string) {
+  const response = await recruitmentRequest("/candidate-interviews/photos/all", {
+    method: "DELETE",
+    signal: AbortSignal.timeout(30000),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pin }),
+  })
+  const payload = await response.json().catch(() => ({})) as { deleted?: number; error?: string }
+  if (!response.ok) {
+    throw new Error(payload.error || "Impossible de supprimer toutes les photos.")
+  }
+  return payload.deleted ?? 0
+}
+
 export async function getCandidateOptions() {
   const response = await recruitmentRequest("/candidate-interviews/candidates")
   if (!response.ok) throw new Error(`Candidate lookup failed (${response.status})`)

@@ -1,4 +1,4 @@
-import { cacheCandidateFacePhoto } from "./interviewDb"
+import { cacheCandidateFacePhoto, clearCachedCandidatePhotos } from "./interviewDb"
 
 const candidateFacePhotosChanged = new EventTarget()
 
@@ -28,4 +28,9 @@ export async function rememberCandidateFacePhoto(candidateId: number, photo: Blo
   } finally {
     image.close()
   }
+}
+
+export async function clearCandidateFacePhotos() {
+  await clearCachedCandidatePhotos()
+  candidateFacePhotosChanged.dispatchEvent(new Event("change"))
 }

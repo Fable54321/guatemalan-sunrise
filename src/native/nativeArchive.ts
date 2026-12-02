@@ -387,6 +387,39 @@ export async function listArchivedCandidatePhotoBatches(candidateId: number) {
   }))
 }
 
+export async function deleteAllNativeCandidatePhotoArchives() {
+  if (!isNativeArchiveAvailable()) return
+  const connection = await database()
+  const result = await connection.query(`
+    SELECT
+      id,
+      candidate_number AS candidateNumber,
+      created_at AS createdAt,
+      file_paths_json AS filePathsJson
+    FROM local_packages
+    WHERE kind = 'candidate_photos'
+  `)
+  const rows = (result.values ?? []) as Pick<NativePackageRecord, "id" | "candidateNumber" | "createdAt" | "filePathsJson">[]
+  const directories = new Set<string>()
+  for (const { id, candidateNumber, createdAt, filePathsJson } of rows) {
+    directories.add(packageDirectory(createdAt, candidateNumber, id))
+    directories.add(packageDirectory(createdAt, candidateNumber, id, true))
+    for (const path of JSON.parse(filePathsJson) as string[]) {
+      const separator = path.lastIndexOf("/")
+      if (separator > 0) directories.add(path.slice(0, separator))
+    }
+  }
+
+  for (const path of directories) {
+    await Promise.all([
+      Filesystem.rmdir({ path, directory: Directory.Data, recursive: true }).catch(() => undefined),
+      Filesystem.rmdir({ path, directory: Directory.Documents, recursive: true }).catch(() => undefined),
+    ])
+  }
+  await connection.run("DELETE FROM local_packages WHERE kind = 'candidate_photos'")
+  nativeSyncQueueChanged.dispatchEvent(new Event("change"))
+}
+
 export async function listNativePackages() {
   if (!isNativeArchiveAvailable()) return []
   const connection = await database()

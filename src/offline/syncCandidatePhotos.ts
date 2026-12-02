@@ -4,6 +4,7 @@ import { SignInRequired } from "../api/recruitmentSession"
 import { getPendingCandidatePhotos, queueCandidatePhotos, removePendingCandidatePhotos } from "./candidatePhotoDb"
 import { rememberSyncedCandidateNumber } from "./candidateRosterCache"
 import { updateNativePackageStatus } from "../native/nativeArchive"
+import { photoPredatesLastPurge } from "./candidatePhotoPurgeState"
 
 let activeSync: Promise<number> | null = null
 
@@ -14,6 +15,10 @@ export function syncCandidatePhotos() {
     if (!navigator.onLine) return (await getPendingCandidatePhotos()).length
 
     for (const upload of await getPendingCandidatePhotos()) {
+      if (photoPredatesLastPurge(upload.createdAt)) {
+        await removePendingCandidatePhotos(upload.id)
+        continue
+      }
       try {
         await updateNativePackageStatus(upload.id, "syncing")
         await uploadCandidatePhotos(upload)

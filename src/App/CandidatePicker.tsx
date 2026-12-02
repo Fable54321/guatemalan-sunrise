@@ -13,6 +13,22 @@ import { subscribeToCandidateFacePhotos } from "../offline/candidateFacePhotos"
 const normalize = (text: string) =>
   text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase()
 
+function ExistingPhotosBadge() {
+  return (
+    <span
+      role="img"
+      aria-label="Photos déjà enregistrées"
+      title="Photos déjà enregistrées"
+      className="grid size-7 shrink-0 place-items-center rounded-full bg-[#e3efd5] text-[#4f7818]"
+    >
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M8.5 6 10 4h4l1.5 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3.5Z" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="12" cy="13" r="3.5" />
+      </svg>
+    </span>
+  )
+}
+
 export default function CandidatePicker({
   online,
   selectedName,
@@ -187,6 +203,8 @@ export default function CandidatePicker({
   if (selectedName) {
     const selectedCandidate = roster.find((candidate) => candidate.id === selectedCandidateId)
     const selectedNumber = searchByNumber ? selectedCandidate?.candidate_number : undefined
+    const selectedHasPhotos = Boolean(selectedCandidate?.first_photo_url)
+      || (selectedCandidateId !== undefined && pendingPhotoCandidateIds.has(selectedCandidateId))
     const selection = (
       <div
         role={selectionHeader ? "group" : undefined}
@@ -206,9 +224,12 @@ export default function CandidatePicker({
           )}
           <div className="min-w-0">
             {!selectionHeader && <p className="text-lg font-bold text-[#486718]">Candidat sélectionné</p>}
-            <p className={selectionHeader
-              ? "break-words text-2xl leading-tight font-black text-[#24351e] sm:text-3xl"
-              : "mt-1 break-words text-2xl font-black leading-tight text-[#24351e] sm:text-3xl"}>{selectedName}</p>
+            <div className="flex items-center gap-2">
+              <p className={selectionHeader
+                ? "break-words text-2xl leading-tight font-black text-[#24351e] sm:text-3xl"
+                : "mt-1 break-words text-2xl font-black leading-tight text-[#24351e] sm:text-3xl"}>{selectedName}</p>
+              {selectedHasPhotos && <ExistingPhotosBadge />}
+            </div>
             {selectedNumber && <p className="text-xl font-bold text-[#486718]">Nº {selectedNumber}</p>}
           </div>
         </div>
@@ -334,7 +355,10 @@ export default function CandidatePicker({
                         className="h-14 w-14 shrink-0 rounded-lg"
                       />
                     )}
-                    <span>{candidate.surname} {candidate.name}</span>
+                    <span className="break-words">{candidate.name} {candidate.surname}</span>
+                    {(Boolean(candidate.first_photo_url) || pendingPhotoCandidateIds.has(candidate.id)) && (
+                      <ExistingPhotosBadge />
+                    )}
                   </div>
                   {candidate.candidate_number && <span className="text-xl font-bold text-[#64715f]">Nº {candidate.candidate_number}</span>}
                 </li>

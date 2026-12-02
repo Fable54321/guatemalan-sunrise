@@ -221,6 +221,54 @@ export const cacheCandidateFacePhoto = (candidateId: number, photo: Blob) =>
 export const getCachedCandidateFacePhoto = (candidateId: number) =>
   getCachedValue<Blob>(`candidateFacePhoto:${candidateId}`)
 
+export async function clearCachedCandidatePhotos() {
+  const database = await openDatabase()
+  const transaction = database.transaction(CACHE_STORE, "readwrite")
+  const store = transaction.objectStore(CACHE_STORE)
+  const records = await requestResult(store.getAll()) as CacheRecord<unknown>[]
+
+  for (const record of records) {
+    if (record.key.startsWith("candidateFacePhoto:")) {
+      store.delete(record.key)
+      continue
+    }
+    if (record.key === ROSTER_CACHE_KEY && Array.isArray(record.value)) {
+      store.put({
+        ...record,
+        value: (record.value as RosterCandidate[]).map((candidate) => ({
+          ...candidate,
+          first_photo_url: null,
+        })),
+        updatedAt: new Date().toISOString(),
+      })
+      continue
+    }
+    if (record.key === COMPLETED_INTERVIEWS_CACHE_KEY && Array.isArray(record.value)) {
+      store.put({
+        ...record,
+        value: (record.value as CompletedInterviewSummary[]).map((interview) => ({
+          ...interview,
+          photoUrl: undefined,
+        })),
+        updatedAt: new Date().toISOString(),
+      })
+      continue
+    }
+    if (record.key.startsWith(COMPLETED_INTERVIEW_CACHE_PREFIX)) {
+      store.put({
+        ...record,
+        value: {
+          ...(record.value as CompletedInterviewDetail),
+          photoUrl: undefined,
+        },
+        updatedAt: new Date().toISOString(),
+      })
+    }
+  }
+
+  await transactionComplete(transaction)
+}
+
 export async function saveInterviewDraft(draft: InterviewDraft) {
   const database = await openDatabase()
   const transaction = database.transaction(DRAFT_STORE, "readwrite")

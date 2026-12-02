@@ -3,6 +3,7 @@ import { createInterview, needsCandidateLink, type AnswerValue, type CandidateDe
 import { uploadCandidatePhotos } from "../api/candidatePhotos"
 import { SignInRequired } from "../api/recruitmentSession"
 import { rememberSyncedCandidateNumber } from "../offline/candidateRosterCache"
+import { photoPredatesLastPurge } from "../offline/candidatePhotoPurgeState"
 import { isNativeArchiveAvailable, listNativePackages, updateNativePackageStatus } from "./nativeArchive"
 
 type InterviewPayload = {
@@ -64,6 +65,7 @@ export async function syncNativeArchive(queuedIds: Set<string>) {
         continue
       }
 
+      if (photoPredatesLastPurge(record.createdAt)) continue
       const payload = JSON.parse(record.payloadJson) as PhotoPayload
       const paths = JSON.parse(record.filePathsJson) as string[]
       const photos = await Promise.all(paths.map(async (path) => {

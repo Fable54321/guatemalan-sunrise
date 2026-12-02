@@ -64,6 +64,15 @@ export async function removePendingCandidatePhotos(id: string) {
   photoQueueChanged.dispatchEvent(new Event("change"))
 }
 
+export async function clearPendingCandidatePhotos() {
+  const database = await openDatabase()
+  const transaction = database.transaction(STORE_NAME, "readwrite")
+  transaction.objectStore(STORE_NAME).clear()
+  await transactionComplete(transaction)
+  database.close()
+  photoQueueChanged.dispatchEvent(new Event("change"))
+}
+
 export function subscribeToPendingCandidatePhotos(listener: () => void) {
   photoQueueChanged.addEventListener("change", listener)
   return () => photoQueueChanged.removeEventListener("change", listener)

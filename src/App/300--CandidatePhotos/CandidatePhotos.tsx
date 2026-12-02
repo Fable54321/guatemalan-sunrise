@@ -12,6 +12,7 @@ import { syncRecruitment } from "../../offline/syncRecruitment"
 import { archiveCandidatePhotos, listArchivedCandidatePhotoBatches } from "../../native/nativeArchive"
 import { rememberNearbyFacePhoto } from "../../offline/nearbyPhotoDb"
 import { pumpNearbyPhotos } from "../../offline/nearbyPhotoSync"
+import { purgeAllCandidatePhotos } from "../../offline/purgeCandidatePhotos"
 
 const PHOTO_LABELS = ["Photo de face", "Photo 2", "Photo 3", "Photo 4"]
 const platform = Capacitor.getPlatform()
@@ -34,10 +35,12 @@ export default function CandidatePhotos() {
   const [online, setOnline] = useState(() => navigator.onLine)
   const [draggedSlot, setDraggedSlot] = useState<number | null>(null)
   const [dragOverSlot, setDragOverSlot] = useState<number | null>(null)
+  const [purging, setPurging] = useState(false)
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const pointerDragRef = useRef<{ from: number; to: number; pointerId: number } | null>(null)
+  const secretTitleTapsRef = useRef<number[]>([])
   const nextEmptySlot = photoSlots.indexOf(null)
   const photoCount = photoSlots.filter(Boolean).length
   const candidateId = selectedCandidate?.id
@@ -230,7 +233,7 @@ export default function CandidatePhotos() {
   }
 
   const openCamera = async (slot: number) => {
-    if (slot < 0 || capturing || saving || loadingGallery) return
+    if (slot < 0 || capturing || saving || purging || loadingGallery) return
     // On Android the system camera intent ignores CameraDirection.Rear.
     if (platform !== "ios") {
       setCameraSlot(slot)
@@ -270,8 +273,42 @@ export default function CandidatePhotos() {
     resetDrag()
   }
 
+  const handleSecretPhotoReset = () => {
+    if (purging) return
+    const now = Date.now()
+    const taps = [...secretTitleTapsRef.current.filter((time) => now - time <= 2500), now]
+    secretTitleTapsRef.current = taps
+    if (taps.length < 6) return
+    secretTitleTapsRef.current = []
+
+    const pin = window.prompt("Suppression d’urgence des photos\n\nEntrez le NIP pour continuer :")
+    if (pin === null) return
+    if (pin.trim() !== "13415") {
+      setMessage("NIP invalide. Aucune photo n’a été supprimée.")
+      return
+    }
+    if (!window.confirm("Supprimer définitivement toutes les photos de candidats de cette tablette et du serveur? Cette action est irréversible.")) return
+
+    setPurging(true)
+    setMessage("Suppression complète des photos en cours…")
+    closeCamera()
+    void purgeAllCandidatePhotos(pin.trim()).then(({ serverDeleted }) => {
+      clearCandidate()
+      setPendingUploads([])
+      if (serverDeleted === null) {
+        setMessage("Toutes les copies locales ont été supprimées. Connectez la tablette à Internet et répétez l’opération pour vérifier le serveur.")
+      } else {
+        setMessage(`Toutes les traces de photos ont été supprimées (${serverDeleted} fichier${serverDeleted === 1 ? "" : "s"} sur le serveur).`)
+      }
+    }).catch((error) => {
+      clearCandidate()
+      setPendingUploads([])
+      setMessage(`Les copies locales ont été supprimées, mais le nettoyage du serveur a échoué : ${error instanceof Error ? error.message : "erreur inconnue"}`)
+    }).finally(() => setPurging(false))
+  }
+
   const saveAndContinue = async () => {
-    if (saving || loadingGallery) return
+    if (saving || purging || loadingGallery) return
     setMessage("")
     if (hasSavedPhotos && photoCount === 0) {
       clearCandidate()
@@ -345,12 +382,20 @@ export default function CandidatePhotos() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f3f6ef] px-4 py-5 text-[#24351e] sm:px-8 sm:py-8">
+    <main aria-busy={purging} className="min-h-screen bg-[#f3f6ef] px-4 py-5 text-[#24351e] sm:px-8 sm:py-8">
       <div className="mx-auto max-w-5xl">
         <header className="mb-6 flex items-center justify-between gap-4">
           <div>
             <Link to="/" className="mb-2 inline-block text-sm font-bold text-[#5d861b]">← Accueil</Link>
-            <h1 className="text-3xl font-black tracking-tight sm:text-4xl">Photos des candidats</h1>
+            <h1>
+              <button
+                type="button"
+                onClick={handleSecretPhotoReset}
+                className="select-none text-left text-3xl font-black tracking-tight sm:text-4xl"
+              >
+                Photos des candidats
+              </button>
+            </h1>
           </div>
           <div className="rounded-full bg-white px-4 py-2 text-sm font-bold shadow-sm">
             {pendingUploads.length} en attente
@@ -530,7 +575,7 @@ export default function CandidatePhotos() {
                       <button
                         type="button"
                         aria-label={`Prendre la ${label.toLowerCase()}`}
-                        disabled={capturing || saving || loadingGallery}
+                        disabled={capturing || saving || purging || loadingGallery}
                         onClick={() => void openCamera(index)}
                         className={`grid min-h-44 w-full place-items-center rounded-2xl border-2 border-dashed text-4xl font-semibold transition hover:bg-[#edf3e7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#668f20] disabled:opacity-50 ${index === 0 && !hasSavedPhotos ? "border-[#9ab773] bg-[#edf3e7] text-[#486718]" : "border-[#d9e3d2] bg-[#f8faf6] text-[#64715f]"}`}
                       >
@@ -544,7 +589,7 @@ export default function CandidatePhotos() {
 
             <button
               type="button"
-              disabled={nextEmptySlot < 0 || capturing || saving || loadingGallery}
+              disabled={nextEmptySlot < 0 || capturing || saving || purging || loadingGallery}
               onClick={() => void openCamera(nextEmptySlot)}
               className="mt-5 w-full rounded-2xl bg-[#5d861b] px-6 py-5 text-xl font-black text-white shadow-[0_14px_35px_rgba(67,101,20,0.28)] disabled:cursor-not-allowed disabled:opacity-45"
             >
@@ -553,8 +598,8 @@ export default function CandidatePhotos() {
           </div>
         </section>
 
-        <button type="button" disabled={saving || loadingGallery} onClick={() => void saveAndContinue()} className="mt-6 w-full rounded-2xl bg-[#24351e] px-6 py-5 text-xl font-black text-white shadow-lg disabled:opacity-45">
-          {saving ? "Enregistrement…" : "Enregistrer →"}
+        <button type="button" disabled={saving || loadingGallery || purging} onClick={() => void saveAndContinue()} className="mt-6 w-full rounded-2xl bg-[#24351e] px-6 py-5 text-xl font-black text-white shadow-lg disabled:opacity-45">
+          {purging ? "Suppression…" : saving ? "Enregistrement…" : "Enregistrer →"}
         </button>
       </div>
 

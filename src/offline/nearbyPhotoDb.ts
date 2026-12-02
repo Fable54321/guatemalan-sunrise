@@ -64,6 +64,15 @@ export async function getNearbyFacePhotoCandidateIds() {
   return new Set((await listNearbyFacePhotos()).map((record) => record.candidateId))
 }
 
+export async function clearNearbyFacePhotos() {
+  const database = await openDatabase()
+  const transaction = database.transaction(STORE_NAME, "readwrite")
+  transaction.objectStore(STORE_NAME).clear()
+  await transactionComplete(transaction)
+  database.close()
+  nearbyPhotoQueueChanged.dispatchEvent(new Event("change"))
+}
+
 export function subscribeToNearbyFacePhotos(listener: () => void) {
   nearbyPhotoQueueChanged.addEventListener("change", listener)
   return () => nearbyPhotoQueueChanged.removeEventListener("change", listener)

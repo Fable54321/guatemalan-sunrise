@@ -25,6 +25,7 @@ import {
   rememberNearbyInterviewSection,
   subscribeToNearbyInterviews,
 } from "./nearbyInterviewDb"
+import { photoPredatesLastPurge } from "./candidatePhotoPurgeState"
 
 let initialization: Promise<void> | null = null
 let connectionSignature = ""
@@ -103,6 +104,7 @@ function updateConnection(status: NearbySyncStatus) {
 
 async function receiveRecord(record: NearbySyncRecord) {
   if (isFacePhotoRecord(record)) {
+    if (photoPredatesLastPurge(record.createdAt)) return
     const photo = base64ToBlob(record.photoBase64, record.mimeType)
     const added = await rememberNearbyFacePhoto({
       id: record.id,
@@ -305,6 +307,7 @@ export function initializeNearbyPhotoSync() {
         continue
       }
       if (archive.kind !== "candidate_photos") continue
+      if (photoPredatesLastPurge(archive.createdAt)) continue
       const payload = JSON.parse(archive.payloadJson) as { candidateId?: number }
       const candidateId = payload.candidateId
       const firstPath = (JSON.parse(archive.filePathsJson) as string[])[0]
