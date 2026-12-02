@@ -34,6 +34,17 @@ export async function getCandidatePhotos(candidateId: number) {
   return photos
 }
 
+export async function setCandidateFacePhoto(candidateId: number, photoId: number) {
+  const response = await recruitmentRequest(`/candidate-interviews/roster/${candidateId}/photos/${photoId}/face`, {
+    method: "PUT",
+    signal: AbortSignal.timeout(15000),
+  })
+  const payload = await response.json().catch(() => ({})) as { error?: string }
+  if (!response.ok) {
+    throw new Error(payload.error || "Impossible de modifier la photo de face.")
+  }
+}
+
 export async function deleteAllCandidatePhotos(pin: string) {
   const response = await recruitmentRequest("/candidate-interviews/photos/all", {
     method: "DELETE",

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { Link } from "react-router-dom"
 import { Capacitor } from "@capacitor/core"
 import { Camera, CameraDirection, CameraResultType, CameraSource } from "@capacitor/camera"
-import { getCandidatePhotos, type SavedCandidatePhoto } from "../../api/candidatePhotos"
+import { getCandidatePhotos, setCandidateFacePhoto, type SavedCandidatePhoto } from "../../api/candidatePhotos"
 import type { RosterCandidate } from "../../api/candidateRoster"
 import CandidatePicker from "../CandidatePicker"
 import { getPendingCandidatePhotos, queueCandidatePhotos, subscribeToPendingCandidatePhotos, type PendingCandidatePhotos } from "../../offline/candidatePhotoDb"
@@ -17,6 +17,7 @@ import { purgeAllCandidatePhotos } from "../../offline/purgeCandidatePhotos"
 const PHOTO_LABELS = ["Photo de face", "Photo 2", "Photo 3", "Photo 4"]
 const platform = Capacitor.getPlatform()
 type ArchivedPhotoBatch = { id: string; urls: string[] }
+type SavedPhotoTile = { key: string; photo: string | Blob; serverPhotoId?: number }
 
 export default function CandidatePhotos() {
   const [selectedCandidate, setSelectedCandidate] = useState<RosterCandidate>()
@@ -37,20 +38,19 @@ export default function CandidatePhotos() {
   const [draggedSlot, setDraggedSlot] = useState<number | null>(null)
   const [dragOverSlot, setDragOverSlot] = useState<number | null>(null)
   const [purging, setPurging] = useState(false)
+  const [settingFacePhotoId, setSettingFacePhotoId] = useState<number>()
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const candidateNumberInputRef = useRef<HTMLInputElement>(null)
   const pointerDragRef = useRef<{ from: number; to: number; pointerId: number } | null>(null)
   const secretTitleTapsRef = useRef<number[]>([])
-  const nextEmptySlot = photoSlots.indexOf(null)
-  const photoCount = photoSlots.filter(Boolean).length
   const candidateId = selectedCandidate?.id
   const knownServerPhotos = gallery?.candidateId === candidateId ? gallery?.photos ?? [] : []
   const serverPhotos = online ? knownServerPhotos : []
   const localBatches = archives?.candidateId === candidateId ? archives?.batches ?? [] : []
   const displayedBatches = new Set(serverPhotos.map((photo) => photo.client_submission_id))
-  const savedPhotos: { key: string; photo: string | Blob }[] = serverPhotos.map(({ id, url }) => ({ key: `server-${id}`, photo: url }))
+  const savedPhotos: SavedPhotoTile[] = serverPhotos.map(({ id, url }) => ({ key: `server-${id}`, photo: url, serverPhotoId: id }))
   for (const batch of localBatches) {
     if (displayedBatches.has(batch.id)) continue
     displayedBatches.add(batch.id)
@@ -63,7 +63,12 @@ export default function CandidatePhotos() {
   const hasServerPhotos = knownServerPhotos.length > 0 || Boolean(selectedCandidate?.first_photo_url)
   const hasSavedPhotos = savedPhotos.length > 0 || hasServerPhotos
   const loadingGallery = online && candidateId !== undefined && gallery?.candidateId !== candidateId
-  const photoLabels = hasSavedPhotos ? PHOTO_LABELS.map((_, index) => `Photo supplémentaire ${index + 1}`) : PHOTO_LABELS
+  const visibleSavedPhotos = savedPhotos.slice(0, PHOTO_LABELS.length)
+  const savedPhotoCount = visibleSavedPhotos.length
+  const draftPhotoCount = photoSlots.filter((photo, index) => index >= savedPhotoCount && photo !== null).length
+  const photoCount = savedPhotoCount + draftPhotoCount
+  const nextEmptySlot = PHOTO_LABELS.findIndex((_, index) => !visibleSavedPhotos[index] && !photoSlots[index])
+  const photoLabels = PHOTO_LABELS
 
   const refreshPendingUploads = () => {
     void getPendingCandidatePhotos().then(setPendingUploads).catch(() => undefined)
@@ -148,8 +153,12 @@ export default function CandidatePhotos() {
 
   const removePhoto = (slot: number) => {
     setPhotoSlots((current) => {
-      const photos = current.filter((photo, index): photo is Blob => index !== slot && photo !== null)
-      return [...photos, ...Array<null>(PHOTO_LABELS.length - photos.length).fill(null)]
+      const photos = current.filter((photo, index): photo is Blob => index >= savedPhotoCount && index !== slot && photo !== null)
+      return [
+        ...Array<null>(savedPhotoCount).fill(null),
+        ...photos,
+        ...Array<null>(PHOTO_LABELS.length - savedPhotoCount - photos.length).fill(null),
+      ]
     })
   }
 
@@ -158,20 +167,24 @@ export default function CandidatePhotos() {
     setPhotoSlots((current) => {
       const photo = current[from]
       if (!photo) return current
-      const photos = current.filter((item): item is Blob => item !== null)
+      const photos = current.filter((item, index): item is Blob => index >= savedPhotoCount && item !== null)
       const fromOrder = photos.indexOf(photo)
       const target = current[to]
       const targetOrder = target ? photos.indexOf(target) : photos.length
       if (fromOrder < 0 || targetOrder < 0) return current
       photos.splice(fromOrder, 1)
       photos.splice(Math.min(targetOrder, photos.length), 0, photo)
-      return [...photos, ...Array<null>(PHOTO_LABELS.length - photos.length).fill(null)]
+      return [
+        ...Array<null>(savedPhotoCount).fill(null),
+        ...photos,
+        ...Array<null>(PHOTO_LABELS.length - savedPhotoCount - photos.length).fill(null),
+      ]
     })
   }
 
   const movePhotoBy = (slot: number, offset: -1 | 1) => {
     const occupiedSlots = photoSlots
-      .map((photo, index) => photo ? index : -1)
+      .map((photo, index) => index >= savedPhotoCount && photo ? index : -1)
       .filter((index) => index >= 0)
     const position = occupiedSlots.indexOf(slot)
     const target = occupiedSlots[position + offset]
@@ -265,6 +278,46 @@ export default function CandidatePhotos() {
     }
   }
 
+  const makeSavedPhotoFace = async (photo: SavedPhotoTile) => {
+    if (candidateId === undefined || photo.serverPhotoId === undefined || settingFacePhotoId !== undefined) return
+    setSettingFacePhotoId(photo.serverPhotoId)
+    setMessage("")
+    try {
+      await setCandidateFacePhoto(candidateId, photo.serverPhotoId)
+      setGallery((current) => {
+        if (!current || current.candidateId !== candidateId) return current
+        const selected = current.photos.find((item) => item.id === photo.serverPhotoId)
+        if (!selected) return current
+        return {
+          ...current,
+          photos: [selected, ...current.photos.filter((item) => item.id !== photo.serverPhotoId)],
+        }
+      })
+      if (typeof photo.photo === "string") {
+        void fetch(photo.photo)
+          .then((response) => response.blob())
+          .then(async (blob) => {
+            const thumbnail = await rememberCandidateFacePhoto(candidateId, blob)
+            await rememberNearbyFacePhoto({
+              id: crypto.randomUUID(),
+              candidateId,
+              candidateNumber: candidateNumber.trim(),
+              candidateName: candidateName.trim(),
+              createdAt: new Date().toISOString(),
+              photo: thumbnail,
+            })
+            void pumpNearbyPhotos()
+          })
+          .catch(() => undefined)
+      }
+      setMessage("La photo de face du candidat a été mise à jour.")
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Impossible de modifier la photo de face.")
+    } finally {
+      setSettingFacePhotoId(undefined)
+    }
+  }
+
   const clearCandidate = () => {
     setSelectedCandidate(undefined)
     setCandidateNumber("")
@@ -273,6 +326,7 @@ export default function CandidatePhotos() {
     setGallery(undefined)
     setArchives(undefined)
     setPhotoSlots(PHOTO_LABELS.map(() => null))
+    setSettingFacePhotoId(undefined)
     resetDrag()
   }
 
@@ -313,7 +367,7 @@ export default function CandidatePhotos() {
   const saveAndContinue = async () => {
     if (saving || purging || loadingGallery) return
     setMessage("")
-    if (hasSavedPhotos && photoCount === 0) {
+    if (hasSavedPhotos && draftPhotoCount === 0) {
       clearCandidate()
       return
     }
@@ -430,6 +484,12 @@ export default function CandidatePhotos() {
                 online={online}
                 selectedName={selectedCandidate ? candidateName : undefined}
                 onSelect={(candidate) => {
+                  if (candidate.id !== selectedCandidate?.id) {
+                    setGallery(undefined)
+                    setArchives(undefined)
+                    setPhotoSlots(PHOTO_LABELS.map(() => null))
+                    resetDrag()
+                  }
                   setSelectedCandidate(candidate)
                   const pending = pendingUploads.find((upload) => upload.assignNumber && upload.candidateId === candidate.id)
                   setCandidateNumber(candidate.candidate_number ?? pending?.candidateNumber ?? "")
@@ -487,56 +547,40 @@ export default function CandidatePhotos() {
             )}
           </div>
 
-          {candidateId !== undefined && (
-            <div className="mt-8">
-              {loadingGallery && <p role="status" className="text-sm text-[#64715f]">Chargement des photos enregistrées…</p>}
-              {online && gallery?.error && <p role="status" className="text-sm text-[#64715f]">Impossible de charger les photos enregistrées sur le serveur.</p>}
-              {!online && hasServerPhotos && savedPhotos.length === 0 && <p className="text-sm text-[#64715f]">Les photos du serveur seront disponibles une fois en ligne.</p>}
-              {savedPhotos.length > 0 && (
-                <section aria-label="Photos enregistrées">
-                  <h2 className="mb-4 text-xl font-black">Photos enregistrées</h2>
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    {savedPhotos.map(({ key, photo }, index) => (
-                      <PhotoPreview
-                        key={key}
-                        photo={photo}
-                        label={index === 0 && (serverPhotos.length > 0 || !hasServerPhotos) ? PHOTO_LABELS[0] : `Photo ${index + 1}`}
-                      />
-                    ))}
-                  </div>
-                </section>
-              )}
-            </div>
-          )}
-
           <div className="mt-8">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-xl font-black">{hasSavedPhotos ? "Ajouter des photos" : "Photos"}</h2>
+              <h2 className="text-xl font-black">Photos</h2>
               <span className="font-bold text-[#64715f]">{photoCount} / {PHOTO_LABELS.length}</span>
             </div>
 
-            {photoCount > 1 && (
+            {loadingGallery && <p role="status" className="mb-4 text-sm text-[#64715f]">Chargement des photos enregistrées…</p>}
+            {online && gallery?.error && <p role="status" className="mb-4 text-sm text-[#64715f]">Impossible de charger les photos enregistrées sur le serveur.</p>}
+            {!online && hasServerPhotos && savedPhotos.length === 0 && <p className="mb-4 text-sm text-[#64715f]">Les photos du serveur seront disponibles une fois en ligne.</p>}
+
+            {draftPhotoCount > 1 && (
               <p className="mb-4 rounded-xl bg-[#edf3e7] px-4 py-3 text-sm font-bold text-[#486718]">
                 Faites glisser les photos pour les réorganiser. Sur tablette, utilisez « Glisser » ou les flèches.
-                {!hasSavedPhotos && " La première photo sera la photo principale du candidat."}
+                {!hasSavedPhotos && " La première photo sera la photo de face du candidat."}
               </p>
             )}
 
             <div className="grid min-h-44 grid-cols-2 gap-3">
               {photoLabels.map((label, index) => {
-                const photo = photoSlots[index]
-                const isPrimary = index === 0 && !hasSavedPhotos
+                const savedPhoto = visibleSavedPhotos[index]
+                const photo = savedPhoto?.photo ?? photoSlots[index]
+                const isPrimary = index === 0 && Boolean(photo)
                 return (
                   <div
                     key={label}
                     data-photo-slot={index}
                     onDragOver={(event) => {
-                      if (draggedSlot === null) return
+                      if (draggedSlot === null || index < savedPhotoCount) return
                       event.preventDefault()
                       event.dataTransfer.dropEffect = "move"
                       setDragOverSlot(index)
                     }}
                     onDrop={(event) => {
+                      if (index < savedPhotoCount) return
                       event.preventDefault()
                       const from = Number(event.dataTransfer.getData("text/photo-slot"))
                       if (Number.isInteger(from)) reorderPhoto(from, index)
@@ -549,24 +593,42 @@ export default function CandidatePhotos() {
                     }`}
                   >
                     <p className={`text-sm font-black ${isPrimary ? "text-[#486718]" : "text-[#64715f]"}`}>
-                      {isPrimary ? "Photo principale du candidat" : label}
+                      {isPrimary ? "Photo de face du candidat" : label}
                     </p>
                     {photo ? (
                       <>
                         <div
-                          draggable
+                          draggable={!savedPhoto}
                           onDragStart={(event) => {
+                            if (savedPhoto) {
+                              event.preventDefault()
+                              return
+                            }
                             event.dataTransfer.effectAllowed = "move"
                             event.dataTransfer.setData("text/photo-slot", String(index))
                             setDraggedSlot(index)
                             setDragOverSlot(index)
                           }}
                           onDragEnd={resetDrag}
-                          className={`cursor-grab active:cursor-grabbing ${draggedSlot === index ? "opacity-60" : ""}`}
+                          className={`${savedPhoto ? "" : "cursor-grab active:cursor-grabbing"} ${draggedSlot === index ? "opacity-60" : ""}`}
                         >
-                          <PhotoPreview photo={photo} label={isPrimary ? "Photo principale du candidat" : label} onRemove={() => removePhoto(index)} />
+                          <PhotoPreview
+                            photo={photo}
+                            label={isPrimary ? "Photo de face du candidat" : label}
+                            onRemove={savedPhoto ? undefined : () => removePhoto(index)}
+                          />
                         </div>
-                        {!hasSavedPhotos && index > 0 && (
+                        {index > 0 && savedPhoto?.serverPhotoId !== undefined && (
+                          <button
+                            type="button"
+                            disabled={!online || settingFacePhotoId !== undefined}
+                            onClick={() => void makeSavedPhotoFace(savedPhoto)}
+                            className="w-full rounded-xl bg-[#486718] px-3 py-3 text-sm font-black text-white disabled:cursor-wait disabled:opacity-50"
+                          >
+                            {settingFacePhotoId === savedPhoto.serverPhotoId ? "Mise à jour…" : "Utiliser comme photo de face"}
+                          </button>
+                        )}
+                        {!savedPhoto && !hasSavedPhotos && index > 0 && (
                           <button
                             type="button"
                             onClick={() => reorderPhoto(index, 0)}
@@ -575,7 +637,7 @@ export default function CandidatePhotos() {
                             Utiliser comme photo de face
                           </button>
                         )}
-                        <div className="grid grid-cols-3 gap-2">
+                        {!savedPhoto && <div className="grid grid-cols-3 gap-2">
                           <button
                             type="button"
                             disabled={index === 0}
@@ -605,7 +667,7 @@ export default function CandidatePhotos() {
                           >
                             →
                           </button>
-                        </div>
+                        </div>}
                       </>
                     ) : (
                       <button
