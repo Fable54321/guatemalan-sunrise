@@ -6,11 +6,14 @@ import { Capacitor, type PluginListenerHandle } from "@capacitor/core"
 import { Network } from "@capacitor/network"
 import { syncRecruitment } from "../../offline/syncRecruitment"
 import { initializeNearbyPhotoSync } from "../../offline/nearbyPhotoSync"
+import { warmCompletedInterviewResultsCache } from "../../api/candidateInterviewResults"
 
 function syncInBackground() {
   if (!navigator.onLine) return
   void warmInterviewQuestionsCache()
-  void syncRecruitment().catch(() => undefined)
+  void syncRecruitment()
+    .catch(() => undefined)
+    .then(() => warmCompletedInterviewResultsCache())
 }
 
 function App() {

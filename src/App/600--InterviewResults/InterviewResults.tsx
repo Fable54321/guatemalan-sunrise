@@ -68,6 +68,12 @@ export default function InterviewResults() {
           <p className="mt-2 font-semibold text-[#64715f]">Sélectionnez un candidat pour consulter ses réponses.</p>
         </header>
 
+        {!navigator.onLine && (
+          <p role="status" className="mb-5 rounded-xl border border-[#c9d9bc] bg-[#edf3e7] px-4 py-3 font-bold text-[#486718]">
+            Mode hors ligne : les résultats enregistrés sur cette tablette restent disponibles.
+          </p>
+        )}
+
         <label className="mb-7 block">
           <span className="sr-only">Rechercher par nom ou numéro</span>
           <div className="flex items-center gap-3 rounded-2xl border border-[#cfddc5] bg-white px-4 shadow-sm focus-within:border-[#668f20] focus-within:ring-4 focus-within:ring-[#668f20]/15">

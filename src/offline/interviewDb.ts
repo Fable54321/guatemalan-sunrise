@@ -6,6 +6,10 @@ import type {
   PracticalTaskAnswers,
 } from "../api/candidateInterviews"
 import type { RosterCandidate } from "../api/candidateRoster"
+import type {
+  CompletedInterviewDetail,
+  CompletedInterviewSummary,
+} from "../api/candidateInterviewResults"
 
 const DATABASE_NAME = "vegibec-candidate-interviews"
 const DATABASE_VERSION = 1
@@ -15,6 +19,8 @@ const PENDING_STORE = "pendingInterviews"
 const FORM_CACHE_KEY = "activeInterviewForm"
 const ROSTER_CACHE_KEY = "candidateRoster"
 const CUSTOM_PRACTICAL_TASKS_CACHE_KEY = "customPracticalTasks"
+const COMPLETED_INTERVIEWS_CACHE_KEY = "completedInterviews"
+const COMPLETED_INTERVIEW_CACHE_PREFIX = "completedInterview:"
 export const LEGACY_INTERVIEW_DRAFT_ID = "currentInterview"
 const pendingInterviewsChanged = new EventTarget()
 
@@ -153,6 +159,34 @@ export async function saveCustomPracticalTask(task: PracticalTask) {
 export const cacheCandidateRoster = (candidates: RosterCandidate[]) => cacheValue(ROSTER_CACHE_KEY, candidates)
 
 export const getCachedCandidateRoster = () => getCachedValue<RosterCandidate[]>(ROSTER_CACHE_KEY)
+
+export const cacheCompletedInterviewSummaries = (interviews: CompletedInterviewSummary[]) =>
+  cacheValue(COMPLETED_INTERVIEWS_CACHE_KEY, interviews)
+
+export const getCachedCompletedInterviewSummaries = () =>
+  getCachedValue<CompletedInterviewSummary[]>(COMPLETED_INTERVIEWS_CACHE_KEY)
+
+export const getCachedCompletedInterview = (id: string) =>
+  getCachedValue<CompletedInterviewDetail>(`${COMPLETED_INTERVIEW_CACHE_PREFIX}${id}`)
+
+export async function cacheCompletedInterview(interview: CompletedInterviewDetail) {
+  await cacheValue(`${COMPLETED_INTERVIEW_CACHE_PREFIX}${interview.id}`, interview)
+  const summaries = await getCachedCompletedInterviewSummaries() ?? []
+  const summary: CompletedInterviewSummary = {
+    id: interview.id,
+    candidateId: interview.candidateId,
+    candidateNumber: interview.candidateNumber,
+    candidateName: interview.candidateName,
+    photoUrl: interview.photoUrl,
+    completedAt: interview.completedAt,
+    decision: interview.decision,
+    notTakenComment: interview.notTakenComment,
+  }
+  await cacheCompletedInterviewSummaries([
+    summary,
+    ...summaries.filter((item) => item.id !== interview.id),
+  ].sort((left, right) => (right.completedAt ?? "").localeCompare(left.completedAt ?? "")))
+}
 
 export async function updateCachedCandidateNumber(candidateId: number, candidateNumber: string) {
   const database = await openDatabase()

@@ -6,6 +6,7 @@ import {
   removePendingInterview,
 } from "./interviewDb"
 import { updateNativePackageStatus } from "../native/nativeArchive"
+import { getCompletedInterview } from "../api/candidateInterviewResults"
 
 export type SyncResult = {
   synced: number
@@ -45,6 +46,7 @@ async function runSync(): Promise<SyncResult> {
         serverId: result.interview.id,
       })
       await removePendingInterview(interview.clientSubmissionId)
+      await getCompletedInterview(String(result.interview.id)).catch(() => undefined)
       synced += 1
     } catch (error) {
       if (error instanceof SignInRequired) {

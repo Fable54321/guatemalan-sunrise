@@ -1,5 +1,14 @@
-import { getInterviewQuestions, type InterviewFormDefinition } from "./candidateInterviews"
+import type { InterviewFormDefinition } from "./candidateInterviews"
 import { recruitmentRequest } from "./recruitmentSession"
+import {
+  cacheCompletedInterview,
+  cacheCompletedInterviewSummaries,
+  getCachedCompletedInterview,
+  getCachedCompletedInterviewSummaries,
+  getPendingInterviews,
+  type PendingInterview,
+} from "../offline/interviewDb"
+import { getLocalInterviewFormDefinition } from "../offline/interviewQuestionsCache"
 
 type JsonRecord = Record<string, unknown>
 
@@ -141,17 +150,20 @@ function collectionFrom(payload: unknown) {
   return []
 }
 
-export async function getCompletedInterviews() {
+async function fetchCompletedInterviews() {
   const response = await requestFirst([
     "/candidate-interviews?status=completed",
     "/candidate-interviews/results",
     "/candidate-interviews/completed",
   ])
   const payload = await response.json() as unknown
-  return collectionFrom(payload)
+  const interviews = collectionFrom(payload)
     .map(summaryFrom)
     .filter((interview): interview is CompletedInterviewSummary => interview !== null)
     .sort((left, right) => (right.completedAt ?? "").localeCompare(left.completedAt ?? ""))
+  await cacheCompletedInterviewSummaries(interviews).catch(() => undefined)
+  void warmCompletedInterviewDetails(interviews)
+  return interviews
 }
 
 function answerValue(answer: JsonRecord) {
@@ -227,21 +239,21 @@ function normalizeAnswers(interview: JsonRecord, form: InterviewFormDefinition |
   })
 }
 
-export async function getCompletedInterview(id: string) {
+async function fetchCompletedInterview(id: string) {
   const [response, form] = await Promise.all([
     requestFirst([
       `/candidate-interviews/${encodeURIComponent(id)}`,
       `/candidate-interviews/results/${encodeURIComponent(id)}`,
       `/candidate-interviews/completed/${encodeURIComponent(id)}`,
     ]),
-    getInterviewQuestions().catch(() => null),
+    getLocalInterviewFormDefinition().catch(() => null),
   ])
   const payload = await response.json() as unknown
   const interview = unwrapInterview(payload)
   const summary = summaryFrom(interview)
   if (!summary) throw new Error("Cette entrevue est introuvable.")
 
-  return {
+  const result = {
     ...summary,
     generalInformationComment: firstString(
       interview.general_information_comment,
@@ -250,6 +262,126 @@ export async function getCompletedInterview(id: string) {
     ),
     answers: normalizeAnswers(interview, form),
   } satisfies CompletedInterviewDetail
+  await cacheCompletedInterview(result).catch(() => undefined)
+  return result
+}
+
+function pendingSummary(interview: PendingInterview): CompletedInterviewSummary {
+  return {
+    id: interview.clientSubmissionId,
+    candidateId: interview.candidate.candidateId,
+    candidateNumber: interview.candidate.candidateNumber ?? "",
+    candidateName: `${interview.candidate.firstName} ${interview.candidate.lastName}`.trim() || "Candidat",
+    completedAt: interview.createdAt,
+    decision: null,
+    notTakenComment: "",
+  }
+}
+
+async function pendingDetail(interview: PendingInterview) {
+  const form = await getLocalInterviewFormDefinition()
+  const questions = new Map(form.questions.map((question) => [question.id, question]))
+  const sections = new Map(form.sections.map((section) => [section.id, section]))
+  const tasks = new Map([
+    ...form.practical_tasks,
+    ...(interview.customPracticalTasks ?? []),
+  ].map((task) => [String(task.id), task]))
+
+  const result: CompletedInterviewDetail = {
+    ...pendingSummary(interview),
+    generalInformationComment: interview.generalInformationComment ?? "",
+    answers: [
+      ...Object.entries(interview.answers).map(([rawId, value]) => {
+        const id = Number(rawId)
+        const question = questions.get(id)
+        const section = question ? sections.get(question.section_id) : undefined
+        return {
+          id: `question:${rawId}`,
+          section: frenchSectionName(question?.section_code ?? "", section?.name ?? "Entrevue"),
+          question: question?.question_text ?? `Question ${rawId}`,
+          value,
+        }
+      }),
+      ...Object.entries(interview.practicalTaskAnswers ?? {}).map(([id, value]) => {
+        const task = tasks.get(id)
+        const section = task ? sections.get(task.section_id) : undefined
+        return {
+          id: `task:${id}`,
+          section: frenchSectionName(task?.section_code ?? "", section?.name ?? "Exercices pratiques"),
+          question: task?.description ?? "Exercice pratique",
+          value,
+        }
+      }),
+    ],
+  }
+  return result
+}
+
+async function localPendingInterviews() {
+  const pending = await getPendingInterviews().catch(() => [])
+  return pending.filter((interview) => !interview.testOnly)
+}
+
+function mergeSummaries(
+  serverOrCached: CompletedInterviewSummary[],
+  pending: PendingInterview[],
+) {
+  const interviews = new Map(serverOrCached.map((interview) => [interview.id, interview]))
+  pending.forEach((interview) => interviews.set(interview.clientSubmissionId, pendingSummary(interview)))
+  return [...interviews.values()]
+    .sort((left, right) => (right.completedAt ?? "").localeCompare(left.completedAt ?? ""))
+}
+
+const warmingDetails = new Set<string>()
+
+async function warmCompletedInterviewDetails(interviews: CompletedInterviewSummary[]) {
+  const queue = interviews
+    .map((interview) => interview.id)
+    .filter((id) => !warmingDetails.has(id))
+  queue.forEach((id) => warmingDetails.add(id))
+  let cursor = 0
+  const worker = async () => {
+    while (cursor < queue.length) {
+      const id = queue[cursor++]
+      try {
+        if (!await getCachedCompletedInterview(id)) await fetchCompletedInterview(id)
+      } catch {
+        // A missing detail can be retried the next time results are refreshed.
+      } finally {
+        warmingDetails.delete(id)
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(3, queue.length) }, worker))
+}
+
+export async function getCompletedInterviews() {
+  const pending = await localPendingInterviews()
+  try {
+    return mergeSummaries(await fetchCompletedInterviews(), pending)
+  } catch (error) {
+    const cached = await getCachedCompletedInterviewSummaries().catch(() => null)
+    if (cached !== null || pending.length > 0) return mergeSummaries(cached ?? [], pending)
+    throw error
+  }
+}
+
+export async function getCompletedInterview(id: string) {
+  try {
+    return await fetchCompletedInterview(id)
+  } catch (error) {
+    const cached = await getCachedCompletedInterview(id).catch(() => null)
+    if (cached) return cached
+    const pending = (await localPendingInterviews())
+      .find((interview) => interview.clientSubmissionId === id)
+    if (pending) return pendingDetail(pending)
+    throw error
+  }
+}
+
+export async function warmCompletedInterviewResultsCache() {
+  if (!navigator.onLine) return
+  await getCompletedInterviews().catch(() => undefined)
 }
 
 export async function saveCandidateDecision(

@@ -8,7 +8,7 @@ import {
   type CompletedInterviewSummary,
 } from "../../api/candidateInterviewResults"
 import { SignInRequired } from "../../api/recruitmentSession"
-import { removeCachedCandidate } from "../../offline/interviewDb"
+import { cacheCompletedInterview, removeCachedCandidate } from "../../offline/interviewDb"
 import CandidateFacePhoto from "../CandidateFacePhoto"
 
 function displayValue(value: unknown): string {
@@ -38,7 +38,14 @@ export default function InterviewResultDetail() {
     let active = true
     void getCompletedInterview(interviewId).then((result) => {
       if (!active) return
-      setInterview(result)
+      setInterview({
+        ...result,
+        candidateNumber: result.candidateNumber || summary?.candidateNumber || "",
+        candidateName: result.candidateName === "Candidat"
+          ? summary?.candidateName ?? result.candidateName
+          : result.candidateName,
+        photoUrl: result.photoUrl || summary?.photoUrl,
+      })
       setDecision(result.decision)
       setNotTakenComment(result.notTakenComment)
     }).catch((cause) => {
@@ -50,7 +57,7 @@ export default function InterviewResultDetail() {
       if (active) setLoading(false)
     })
     return () => { active = false }
-  }, [interviewId, reload])
+  }, [interviewId, reload, summary])
 
   const groups = useMemo(() => {
     const sections = new Map<string, CompletedInterviewDetail["answers"]>()
@@ -87,6 +94,11 @@ export default function InterviewResultDetail() {
         decision: saved.decision,
         notTakenComment: saved.notTakenComment,
       } : current)
+      await cacheCompletedInterview({
+        ...interview,
+        decision: saved.decision,
+        notTakenComment: saved.notTakenComment,
+      }).catch(() => undefined)
       setDecisionMessage("D\u00e9cision enregistr\u00e9e.")
     } catch (cause) {
       setDecisionError(cause instanceof Error ? cause.message : "Impossible d\u2019enregistrer la d\u00e9cision.")
@@ -122,6 +134,12 @@ export default function InterviewResultDetail() {
               )}
             </div>
           </header>
+        )}
+
+        {!navigator.onLine && (
+          <p role="status" className="mt-4 rounded-xl border border-[#c9d9bc] bg-[#edf3e7] px-4 py-3 font-bold text-[#486718]">
+            Mode hors ligne : vous consultez la copie enregistrée sur cette tablette.
+          </p>
         )}
 
         {loading ? (
