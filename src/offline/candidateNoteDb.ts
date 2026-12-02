@@ -65,3 +65,13 @@ export function subscribeToPendingCandidateNotes(listener: () => void) {
     window.removeEventListener("storage", onStorage)
   }
 }
+
+export function clearCandidateNotesForNumberReset() {
+  try {
+    localStorage.removeItem(NOTES_KEY)
+    localStorage.removeItem(PENDING_NOTES_KEY)
+    localStorage.removeItem(NOTES_MIGRATED_KEY)
+  } finally {
+    pendingNotesChanged.dispatchEvent(new Event("change"))
+  }
+}

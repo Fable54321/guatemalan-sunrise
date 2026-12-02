@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core"
+import type { CandidateDecision } from "../types/candidateDecision"
 
 export type NearbyEndpoint = {
   id: string
@@ -57,7 +58,19 @@ export type NearbyInterviewSectionRecord = Omit<NearbyInterviewMarkerRecord, "ty
   }>
 }
 
-export type NearbySyncRecord = NearbyFacePhotoRecord | NearbyInterviewMarkerRecord | NearbyInterviewSectionRecord
+export type NearbyCandidateDecisionRecord = {
+  schema: 1
+  type: "candidate_decision"
+  id: string
+  candidateId: number
+  candidateNumber: string
+  candidateName: string
+  decision: CandidateDecision
+  notTakenComment: string
+  updatedAt: string
+}
+
+export type NearbySyncRecord = NearbyFacePhotoRecord | NearbyInterviewMarkerRecord | NearbyInterviewSectionRecord | NearbyCandidateDecisionRecord
 
 export type NearbyRecordReceived = {
   record: NearbySyncRecord

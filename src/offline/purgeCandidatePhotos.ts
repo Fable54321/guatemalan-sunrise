@@ -1,9 +1,13 @@
 import { deleteAllCandidatePhotos } from "../api/candidatePhotos"
-import { deleteAllNativeCandidatePhotoArchives } from "../native/nativeArchive"
+import { clearNativeCandidateNumbers, deleteAllNativeCandidatePhotoArchives } from "../native/nativeArchive"
 import { clearCandidateFacePhotos } from "./candidateFacePhotos"
 import { clearPendingCandidatePhotos } from "./candidatePhotoDb"
 import { clearNearbyFacePhotos } from "./nearbyPhotoDb"
 import { markCandidatePhotosPurged } from "./candidatePhotoPurgeState"
+import { clearLocalCandidateNumbers } from "./interviewDb"
+import { clearNearbyCandidateNumbers } from "./nearbyInterviewDb"
+import { clearCandidateDecisionNumbers } from "./candidateDecisionDb"
+import { clearCandidateNotesForNumberReset } from "./candidateNoteDb"
 
 const CANDIDATE_OPTIONS_CACHE_KEY = "candidate-photo-options"
 
@@ -22,19 +26,28 @@ export async function purgeAllCandidatePhotos(pin: string) {
   if (pin !== "13415") throw new Error("NIP invalide.")
 
   markCandidatePhotosPurged()
+  await deleteAllNativeCandidatePhotoArchives()
+  await clearCandidateFacePhotos()
+  await clearLocalCandidateNumbers()
   await Promise.all([
     clearPendingCandidatePhotos(),
     clearNearbyFacePhotos(),
-    clearCandidateFacePhotos(),
-    deleteAllNativeCandidatePhotoArchives(),
+    clearNearbyCandidateNumbers(),
+    clearCandidateDecisionNumbers(),
+    clearNativeCandidateNumbers(),
     clearCachedPhotoResponses(),
   ])
+  clearCandidateNotesForNumberReset()
   try {
     localStorage.removeItem(CANDIDATE_OPTIONS_CACHE_KEY)
   } catch {
     // The IndexedDB and native copies were still removed.
   }
 
-  if (!navigator.onLine) return { serverDeleted: null }
-  return { serverDeleted: await deleteAllCandidatePhotos(pin) }
+  if (!navigator.onLine) return { serverDeleted: null, candidateNumbersCleared: null }
+  const result = await deleteAllCandidatePhotos(pin)
+  return {
+    serverDeleted: result.deletedPhotos,
+    candidateNumbersCleared: result.clearedCandidateNumbers,
+  }
 }

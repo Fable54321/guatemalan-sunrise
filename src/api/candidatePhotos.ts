@@ -41,11 +41,18 @@ export async function deleteAllCandidatePhotos(pin: string) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ pin }),
   })
-  const payload = await response.json().catch(() => ({})) as { deleted?: number; error?: string }
+  const payload = await response.json().catch(() => ({})) as {
+    deleted?: number
+    candidate_numbers_cleared?: number
+    error?: string
+  }
   if (!response.ok) {
     throw new Error(payload.error || "Impossible de supprimer toutes les photos.")
   }
-  return payload.deleted ?? 0
+  return {
+    deletedPhotos: payload.deleted ?? 0,
+    clearedCandidateNumbers: payload.candidate_numbers_cleared ?? 0,
+  }
 }
 
 export async function getCandidateOptions() {

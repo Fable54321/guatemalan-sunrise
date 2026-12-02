@@ -100,6 +100,19 @@ async function listStore<T>(storeName: string) {
 export const listNearbyInterviewMarkers = () => listStore<NearbyInterviewMarker>(MARKER_STORE)
 export const listNearbyInterviewSections = () => listStore<NearbyInterviewSection>(SECTION_STORE)
 
+export async function clearNearbyCandidateNumbers() {
+  const database = await openDatabase()
+  const transaction = database.transaction([MARKER_STORE, SECTION_STORE], "readwrite")
+  for (const storeName of [MARKER_STORE, SECTION_STORE]) {
+    const store = transaction.objectStore(storeName)
+    const records = await requestResult(store.getAll()) as Array<NearbyInterviewMarker | NearbyInterviewSection>
+    records.forEach((record) => store.put({ ...record, candidateNumber: "" }))
+  }
+  await transactionComplete(transaction)
+  database.close()
+  nearbyInterviewsChanged.dispatchEvent(new Event("change"))
+}
+
 export async function getRequiredInterviewSections() {
   const form = await getLocalInterviewFormDefinition()
   const sectionIdsWithFields = new Set([

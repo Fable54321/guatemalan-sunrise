@@ -269,6 +269,53 @@ export async function clearCachedCandidatePhotos() {
   await transactionComplete(transaction)
 }
 
+export async function clearLocalCandidateNumbers() {
+  const database = await openDatabase()
+  const transaction = database.transaction([CACHE_STORE, DRAFT_STORE, PENDING_STORE], "readwrite")
+  const cacheStore = transaction.objectStore(CACHE_STORE)
+  const cacheRecords = await requestResult(cacheStore.getAll()) as CacheRecord<unknown>[]
+  const updatedAt = new Date().toISOString()
+
+  for (const record of cacheRecords) {
+    if (record.key === ROSTER_CACHE_KEY && Array.isArray(record.value)) {
+      cacheStore.put({
+        ...record,
+        value: (record.value as RosterCandidate[]).map((candidate) => ({ ...candidate, candidate_number: null })),
+        updatedAt,
+      })
+    } else if (record.key === COMPLETED_INTERVIEWS_CACHE_KEY && Array.isArray(record.value)) {
+      cacheStore.put({
+        ...record,
+        value: (record.value as CompletedInterviewSummary[]).map((interview) => ({ ...interview, candidateNumber: "" })),
+        updatedAt,
+      })
+    } else if (record.key.startsWith(COMPLETED_INTERVIEW_CACHE_PREFIX)) {
+      cacheStore.put({
+        ...record,
+        value: { ...(record.value as CompletedInterviewDetail), candidateNumber: "" },
+        updatedAt,
+      })
+    }
+  }
+
+  const draftStore = transaction.objectStore(DRAFT_STORE)
+  const drafts = await requestResult(draftStore.getAll()) as InterviewDraft[]
+  drafts.forEach((draft) => draftStore.put({
+    ...draft,
+    candidate: { ...draft.candidate, candidateNumber: undefined },
+  }))
+
+  const pendingStore = transaction.objectStore(PENDING_STORE)
+  const pending = await requestResult(pendingStore.getAll()) as PendingInterview[]
+  pending.forEach((interview) => pendingStore.put({
+    ...interview,
+    candidate: { ...interview.candidate, candidateNumber: undefined },
+  }))
+
+  await transactionComplete(transaction)
+  pendingInterviewsChanged.dispatchEvent(new Event("change"))
+}
+
 export async function saveInterviewDraft(draft: InterviewDraft) {
   const database = await openDatabase()
   const transaction = database.transaction(DRAFT_STORE, "readwrite")

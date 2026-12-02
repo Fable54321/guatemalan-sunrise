@@ -5,6 +5,7 @@ import { SignInRequired } from "../../api/recruitmentSession"
 import { getCachedCandidateRoster } from "../../offline/interviewDb"
 import CandidateFacePhoto from "../CandidateFacePhoto"
 import { subscribeToNearbyInterviews } from "../../offline/nearbyInterviewDb"
+import { subscribeToCandidateDecisions } from "../../offline/candidateDecisionDb"
 
 const normalize = (value: string) => value
   .normalize("NFD")
@@ -18,7 +19,13 @@ export default function InterviewResults() {
   const [error, setError] = useState("")
   const [reload, setReload] = useState(0)
 
-  useEffect(() => subscribeToNearbyInterviews(() => setReload((value) => value + 1)), [])
+  useEffect(() => {
+    const unsubscribes = [
+      subscribeToNearbyInterviews(() => setReload((value) => value + 1)),
+      subscribeToCandidateDecisions(() => setReload((value) => value + 1)),
+    ]
+    return () => unsubscribes.forEach((unsubscribe) => unsubscribe())
+  }, [])
 
   useEffect(() => {
     let active = true

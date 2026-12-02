@@ -9,6 +9,8 @@ import { syncRecruitment } from "../offline/syncRecruitment"
 import CandidateFacePhoto from "./CandidateFacePhoto"
 import { getNearbyFacePhotoCandidateIds, subscribeToNearbyFacePhotos } from "../offline/nearbyPhotoDb"
 import { subscribeToCandidateFacePhotos } from "../offline/candidateFacePhotos"
+import { getLocalBlacklistedCandidateIds, subscribeToCandidateDecisions } from "../offline/candidateDecisionDb"
+import { listNearbyInterviewMarkers, subscribeToNearbyInterviews } from "../offline/nearbyInterviewDb"
 
 const normalize = (text: string) =>
   text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase()
@@ -29,11 +31,38 @@ function ExistingPhotosBadge() {
   )
 }
 
+const INTERVIEW_PROGRESS_BADGES = [
+  { code: "pascal", letter: "P", label: "Section Pascal/Anne-Marie terminée" },
+  { code: "giovanna", letter: "G", label: "Section Giovanna terminée" },
+  { code: "walter", letter: "W", label: "Section Walter terminée" },
+] as const
+
+function InterviewProgressBadges({ completed }: { completed: Set<string> }) {
+  const badges = INTERVIEW_PROGRESS_BADGES.filter(({ code }) => completed.has(code))
+  if (badges.length === 0) return null
+  return (
+    <span className="flex shrink-0 flex-wrap items-center gap-1.5" aria-label={badges.map(({ label }) => label).join(", ")}>
+      {badges.map(({ code, letter, label }) => (
+        <span
+          key={code}
+          title={label}
+          aria-hidden="true"
+          className="inline-flex items-center gap-1 rounded-full bg-[#e3efd5] px-2 py-1 text-sm font-black text-[#416414]"
+        >
+          {letter} <span className="text-[#4f7818]">✓</span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
 export default function CandidatePicker({
   online,
   selectedName,
   selectedCandidateId,
   showFacePhotos = false,
+  showInterviewProgress = false,
+  sectionCode,
   searchByNumber = false,
   selectionHeader,
   canClearSelection = true,
@@ -44,6 +73,8 @@ export default function CandidatePicker({
   selectedName?: string
   selectedCandidateId?: number
   showFacePhotos?: boolean
+  showInterviewProgress?: boolean
+  sectionCode?: string
   searchByNumber?: boolean
   selectionHeader?: HTMLElement | null
   canClearSelection?: boolean
@@ -53,6 +84,8 @@ export default function CandidatePicker({
   const [candidates, setCandidates] = useState<RosterCandidate[]>([])
   const [pendingNumbers, setPendingNumbers] = useState<Map<number, string>>(() => new Map())
   const [pendingPhotoCandidateIds, setPendingPhotoCandidateIds] = useState<Set<number>>(() => new Set())
+  const [blacklistedCandidateIds, setBlacklistedCandidateIds] = useState<Set<number>>(() => new Set())
+  const [localCompletedSections, setLocalCompletedSections] = useState<Map<number, Set<string>>>(() => new Map())
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState(false)
   const [highlightedId, setHighlightedId] = useState<number>()
@@ -125,6 +158,35 @@ export default function CandidatePicker({
   }, [searchByNumber])
 
   useEffect(() => {
+    const refresh = () => void getLocalBlacklistedCandidateIds()
+      .then(setBlacklistedCandidateIds)
+      .catch(() => undefined)
+    refresh()
+    return subscribeToCandidateDecisions(refresh)
+  }, [])
+
+  useEffect(() => {
+    if (!showInterviewProgress) return
+    let active = true
+    const refresh = () => void listNearbyInterviewMarkers().then((markers) => {
+      if (!active) return
+      const completed = new Map<number, Set<string>>()
+      for (const marker of markers) {
+        const codes = completed.get(marker.candidateId) ?? new Set<string>()
+        codes.add(marker.sectionCode)
+        completed.set(marker.candidateId, codes)
+      }
+      setLocalCompletedSections(completed)
+    }).catch(() => undefined)
+    refresh()
+    const unsubscribe = subscribeToNearbyInterviews(refresh)
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [showInterviewProgress])
+
+  useEffect(() => {
     if (!open) return
     const closeOutside = (event: PointerEvent) => {
       if (event.target instanceof Node && !dropdownRef.current?.contains(event.target)) setOpen(false)
@@ -164,12 +226,17 @@ export default function CandidatePicker({
     }
   }
 
-  const assignedNumbers = new Set(candidates.map((candidate) => candidate.candidate_number))
-  const roster = searchByNumber ? candidates.map((candidate) => {
+  const availableCandidates = candidates.filter((candidate) => !blacklistedCandidateIds.has(candidate.id))
+  const assignedNumbers = new Set(availableCandidates.map((candidate) => candidate.candidate_number))
+  const roster = searchByNumber ? availableCandidates.map((candidate) => {
     const number = pendingNumbers.get(candidate.id)
     if (candidate.candidate_number || !number || assignedNumbers.has(number)) return candidate
     return { ...candidate, candidate_number: number }
-  }) : candidates
+  }) : availableCandidates
+  const completedSectionsFor = (candidate: RosterCandidate) => new Set([
+    ...(candidate.completed_section_codes ?? []),
+    ...(localCompletedSections.get(candidate.id) ?? []),
+  ])
 
   const searchText = normalize(query).trim()
   const searchTerms = searchText.split(/\s+/).filter(Boolean)
@@ -178,6 +245,11 @@ export default function CandidatePicker({
     const number = searchByNumber ? normalize(candidate.candidate_number ?? "") : ""
     return searchTerms.every((term) => name.includes(term) || number.includes(term))
   })).sort((left, right) => {
+    if (showInterviewProgress && sectionCode) {
+      const completionDifference = Number(completedSectionsFor(left).has(sectionCode))
+        - Number(completedSectionsFor(right).has(sectionCode))
+      if (completionDifference !== 0) return completionDifference
+    }
     const leftHasPhoto = Boolean(left.first_photo_url) || pendingPhotoCandidateIds.has(left.id)
     const rightHasPhoto = Boolean(right.first_photo_url) || pendingPhotoCandidateIds.has(right.id)
     const photoDifference = Number(rightHasPhoto) - Number(leftHasPhoto)
@@ -205,6 +277,9 @@ export default function CandidatePicker({
     const selectedNumber = searchByNumber ? selectedCandidate?.candidate_number : undefined
     const selectedHasPhotos = Boolean(selectedCandidate?.first_photo_url)
       || (selectedCandidateId !== undefined && pendingPhotoCandidateIds.has(selectedCandidateId))
+    const selectedCompletedSections = selectedCandidate
+      ? completedSectionsFor(selectedCandidate)
+      : new Set<string>()
     const selection = (
       <div
         role={selectionHeader ? "group" : undefined}
@@ -229,6 +304,7 @@ export default function CandidatePicker({
                 ? "break-words text-2xl leading-tight font-black text-[#24351e] sm:text-3xl"
                 : "mt-1 break-words text-2xl font-black leading-tight text-[#24351e] sm:text-3xl"}>{selectedName}</p>
               {selectedHasPhotos && <ExistingPhotosBadge />}
+              {showInterviewProgress && <InterviewProgressBadges completed={selectedCompletedSections} />}
             </div>
             {selectedNumber && <p className="text-xl font-bold text-[#486718]">Nº {selectedNumber}</p>}
           </div>
@@ -356,6 +432,9 @@ export default function CandidatePicker({
                       />
                     )}
                     <span className="break-words">{candidate.name} {candidate.surname}</span>
+                    {showInterviewProgress && (
+                      <InterviewProgressBadges completed={completedSectionsFor(candidate)} />
+                    )}
                     {(Boolean(candidate.first_photo_url) || pendingPhotoCandidateIds.has(candidate.id)) && (
                       <ExistingPhotosBadge />
                     )}

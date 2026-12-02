@@ -6,6 +6,7 @@ import { syncPendingInterviews } from "./syncPendingInterviews"
 import { syncCandidatePhotos } from "./syncCandidatePhotos"
 import { syncPendingCandidateNotes } from "./syncCandidateNotes"
 import { getPendingRecruitmentSync } from "./pendingRecruitmentSync"
+import { syncPendingCandidateDecisions } from "./candidateDecisions"
 
 let activeSync: Promise<number> | undefined
 const LAST_SUCCESSFUL_SYNC_KEY = "vegibec:last-successful-server-sync"
@@ -52,8 +53,9 @@ async function runSync() {
 
   const pendingPhotos = await syncCandidatePhotos()
   await syncPendingCandidateNotes()
+  await syncPendingCandidateDecisions()
   const remaining = await getPendingRecruitmentSync()
-  if (!remaining.interviews && !remaining.photos && !remaining.notes) recordSuccessfulSync()
+  if (!remaining.interviews && !remaining.photos && !remaining.notes && !remaining.decisions) recordSuccessfulSync()
   return pendingPhotos
 }
 

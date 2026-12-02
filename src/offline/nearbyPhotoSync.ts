@@ -7,6 +7,7 @@ import {
   type NearbyFacePhotoRecord,
   type NearbyInterviewMarkerRecord,
   type NearbyInterviewSectionRecord,
+  type NearbyCandidateDecisionRecord,
   type NearbySyncRecord,
   type NearbySyncStatus,
 } from "../native/nearbySync"
@@ -26,6 +27,7 @@ import {
   subscribeToNearbyInterviews,
 } from "./nearbyInterviewDb"
 import { photoPredatesLastPurge } from "./candidatePhotoPurgeState"
+import { listCandidateDecisions, rememberCandidateDecision, subscribeToCandidateDecisions } from "./candidateDecisionDb"
 
 let initialization: Promise<void> | null = null
 let connectionSignature = ""
@@ -88,6 +90,16 @@ function isInterviewSectionRecord(record: NearbySyncRecord): record is NearbyInt
     && Array.isArray(record.answers)
 }
 
+function isCandidateDecisionRecord(record: NearbySyncRecord): record is NearbyCandidateDecisionRecord {
+  return record?.schema === 1
+    && record.type === "candidate_decision"
+    && typeof record.id === "string"
+    && Number.isInteger(record.candidateId)
+    && ["taken", "not_taken", "blacklisted"].includes(record.decision)
+    && typeof record.notTakenComment === "string"
+    && typeof record.updatedAt === "string"
+}
+
 function updateConnection(status: NearbySyncStatus) {
   currentStatus = status
   const signature = status.endpoints
@@ -125,7 +137,7 @@ async function receiveRecord(record: NearbySyncRecord) {
     await rememberNearbyInterviewMarker({
       submissionId: record.id,
       candidateId: record.candidateId,
-      candidateNumber: record.candidateNumber,
+      candidateNumber: photoPredatesLastPurge(record.createdAt) ? "" : record.candidateNumber,
       candidateName: record.candidateName,
       sectionCode: record.sectionCode,
       sectionName: record.sectionName,
@@ -137,13 +149,25 @@ async function receiveRecord(record: NearbySyncRecord) {
     await rememberNearbyInterviewSection({
       submissionId: record.id,
       candidateId: record.candidateId,
-      candidateNumber: record.candidateNumber,
+      candidateNumber: photoPredatesLastPurge(record.createdAt) ? "" : record.candidateNumber,
       candidateName: record.candidateName,
       sectionCode: record.sectionCode,
       sectionName: record.sectionName,
       createdAt: record.createdAt,
       generalInformationComment: record.generalInformationComment,
       answers: record.answers,
+    })
+    return
+  }
+  if (isCandidateDecisionRecord(record)) {
+    await rememberCandidateDecision({
+      candidateId: record.candidateId,
+      candidateNumber: photoPredatesLastPurge(record.updatedAt) ? "" : record.candidateNumber,
+      candidateName: record.candidateName,
+      decision: record.decision,
+      notTakenComment: record.notTakenComment,
+      updatedAt: record.updatedAt,
+      pendingServer: true,
     })
   }
 }
@@ -154,11 +178,12 @@ export function pumpNearbyPhotos() {
     return pumping
   }
   pumping = (async () => {
-    const [photos, markers, sections, requiredSections] = await Promise.all([
+    const [photos, markers, sections, requiredSections, decisions] = await Promise.all([
       listNearbyFacePhotos(),
       listNearbyInterviewMarkers(),
       listNearbyInterviewSections(),
       getRequiredInterviewSections(),
+      listCandidateDecisions(),
     ])
     const requiredCodes = new Set(requiredSections.map((section) => section.code))
     const markersByCandidate = new Map<number, Set<string>>()
@@ -171,10 +196,12 @@ export function pumpNearbyPhotos() {
       .filter(([, codes]) => [...requiredCodes].every((code) => codes.has(code)))
       .map(([candidateId]) => candidateId))
     const eligibleSections = sections.filter((section) => completeCandidateIds.has(section.candidateId))
+    const eligibleDecisions = decisions.filter((decision) => completeCandidateIds.has(decision.candidateId))
     const recordKeys = [
       ...photos.map((record) => `photo:${record.id}`),
       ...markers.map((record) => `marker:${record.submissionId}`),
       ...eligibleSections.map((record) => `section:${record.submissionId}`),
+      ...eligibleDecisions.map((record) => `decision:${record.candidateId}:${record.updatedAt}`),
     ]
     const pairingConfigured = currentStatus?.pairingConfigured ?? false
     const connected = (currentStatus?.authenticatedCount ?? 0) > 0
@@ -246,6 +273,19 @@ export function pumpNearbyPhotos() {
         answers: record.answers,
       })
     }
+    for (const record of eligibleDecisions) {
+      await send(`decision:${record.candidateId}:${record.updatedAt}`, {
+        schema: 1,
+        type: "candidate_decision",
+        id: `candidate-${record.candidateId}`,
+        candidateId: record.candidateId,
+        candidateNumber: record.candidateNumber,
+        candidateName: record.candidateName,
+        decision: record.decision,
+        notTakenComment: record.notTakenComment,
+        updatedAt: record.updatedAt,
+      })
+    }
 
     return {
       pairingConfigured,
@@ -288,6 +328,7 @@ export function initializeNearbyPhotoSync() {
     })
     subscribeToNearbyFacePhotos(() => void pumpNearbyPhotos())
     subscribeToNearbyInterviews(() => void pumpNearbyPhotos())
+    subscribeToCandidateDecisions(() => void pumpNearbyPhotos())
     const pendingInterviews = await getPendingInterviews().catch(() => [])
     for (const interview of pendingInterviews) {
       await rememberLocalInterviewSection(interview).catch(() => undefined)

@@ -2,14 +2,16 @@ import { useEffect, useMemo, useState } from "react"
 import { Link, useLocation, useParams } from "react-router-dom"
 import {
   getCompletedInterview,
-  saveCandidateDecision,
   type CandidateDecision,
   type CompletedInterviewDetail,
   type CompletedInterviewSummary,
 } from "../../api/candidateInterviewResults"
 import { SignInRequired } from "../../api/recruitmentSession"
-import { cacheCompletedInterview, removeCachedCandidate } from "../../offline/interviewDb"
+import { cacheCompletedInterview } from "../../offline/interviewDb"
 import CandidateFacePhoto from "../CandidateFacePhoto"
+import { saveCandidateDecisionOffline } from "../../offline/candidateDecisions"
+import { syncRecruitment } from "../../offline/syncRecruitment"
+import { subscribeToCandidateDecisions } from "../../offline/candidateDecisionDb"
 
 function displayValue(value: unknown): string {
   if (value === true) return "Oui"
@@ -33,6 +35,8 @@ export default function InterviewResultDetail() {
   const [savingDecision, setSavingDecision] = useState(false)
   const [decisionMessage, setDecisionMessage] = useState("")
   const [decisionError, setDecisionError] = useState("")
+
+  useEffect(() => subscribeToCandidateDecisions(() => setReload((value) => value + 1)), [])
 
   useEffect(() => {
     let active = true
@@ -83,23 +87,31 @@ export default function InterviewResultDetail() {
     setDecisionMessage("")
     setDecisionError("")
     try {
-      const saved = await saveCandidateDecision(interview.candidateId, decision, notTakenComment)
-      if (saved.decision === "blacklisted") {
-        await removeCachedCandidate(interview.candidateId).catch(() => undefined)
-      }
+      const saved = await saveCandidateDecisionOffline({
+        candidateId: interview.candidateId,
+        candidateNumber: interview.candidateNumber,
+        candidateName: interview.candidateName,
+        decision,
+        notTakenComment,
+      })
       setDecision(saved.decision)
       setNotTakenComment(saved.notTakenComment)
       setInterview((current) => current ? {
         ...current,
         decision: saved.decision,
         notTakenComment: saved.notTakenComment,
+        decisionUpdatedAt: saved.updatedAt,
       } : current)
       await cacheCompletedInterview({
         ...interview,
         decision: saved.decision,
         notTakenComment: saved.notTakenComment,
+        decisionUpdatedAt: saved.updatedAt,
       }).catch(() => undefined)
-      setDecisionMessage("D\u00e9cision enregistr\u00e9e.")
+      setDecisionMessage(navigator.onLine
+        ? "Décision enregistrée sur cette tablette. Synchronisation avec le serveur en cours."
+        : "Décision enregistrée hors ligne. Elle sera partagée par Bluetooth et envoyée au serveur plus tard.")
+      if (navigator.onLine) void syncRecruitment().catch(() => undefined)
     } catch (cause) {
       setDecisionError(cause instanceof Error ? cause.message : "Impossible d\u2019enregistrer la d\u00e9cision.")
     } finally {

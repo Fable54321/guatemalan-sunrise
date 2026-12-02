@@ -420,6 +420,60 @@ export async function deleteAllNativeCandidatePhotoArchives() {
   nativeSyncQueueChanged.dispatchEvent(new Event("change"))
 }
 
+export async function clearNativeCandidateNumbers() {
+  if (!isNativeArchiveAvailable()) return
+  const connection = await database()
+  const records = (await listNativePackages()).filter((record) => record.kind === "interview")
+
+  for (const record of records) {
+    const payload = JSON.parse(record.payloadJson) as InterviewDraft & {
+      candidate?: CandidateDetails
+    }
+    const candidate = payload.candidate
+      ? { ...payload.candidate, candidateNumber: undefined }
+      : undefined
+    const cleanedPayload = candidate ? { ...payload, candidate } : payload
+    const cleanedRecord = {
+      ...record,
+      candidateNumber: "",
+      payloadJson: JSON.stringify(cleanedPayload),
+      updatedAt: new Date().toISOString(),
+    }
+
+    if (record.status === "draft") {
+      const logicalId = record.id === LEGACY_NATIVE_DRAFT_ID
+        ? LEGACY_INTERVIEW_DRAFT_ID
+        : record.id.slice("draft-".length)
+      await writeRecoveryManifest(await draftManifestPath(logicalId), {
+        ...cleanedRecord,
+        payload: { ...cleanedPayload, id: logicalId },
+      })
+    } else {
+      const oldDirectories = [
+        packageDirectory(record.createdAt, record.candidateNumber, record.id),
+        packageDirectory(record.createdAt, record.candidateNumber, record.id, true),
+      ]
+      for (const path of oldDirectories) {
+        await Promise.all([
+          Filesystem.rmdir({ path, directory: Directory.Data, recursive: true }).catch(() => undefined),
+          Filesystem.rmdir({ path, directory: Directory.Documents, recursive: true }).catch(() => undefined),
+        ])
+      }
+      const directory = packageDirectory(record.createdAt, "", record.id)
+      await writeRecoveryManifest(`${directory}/interview.json`, {
+        ...cleanedRecord,
+        payload: cleanedPayload,
+      })
+    }
+
+    await connection.run(
+      "UPDATE local_packages SET candidate_number = '', payload_json = ?, updated_at = ? WHERE id = ?",
+      [cleanedRecord.payloadJson, cleanedRecord.updatedAt, record.id],
+    )
+  }
+  nativeSyncQueueChanged.dispatchEvent(new Event("change"))
+}
+
 export async function listNativePackages() {
   if (!isNativeArchiveAvailable()) return []
   const connection = await database()

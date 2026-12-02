@@ -21,6 +21,7 @@ type ArchivedPhotoBatch = { id: string; urls: string[] }
 export default function CandidatePhotos() {
   const [selectedCandidate, setSelectedCandidate] = useState<RosterCandidate>()
   const [candidateNumber, setCandidateNumber] = useState("")
+  const [candidateNumberError, setCandidateNumberError] = useState("")
   const [candidateName, setCandidateName] = useState("")
   const [photoSlots, setPhotoSlots] = useState<(Blob | null)[]>(() => PHOTO_LABELS.map(() => null))
   const [cameraSlot, setCameraSlot] = useState<number | null>(null)
@@ -39,6 +40,7 @@ export default function CandidatePhotos() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const candidateNumberInputRef = useRef<HTMLInputElement>(null)
   const pointerDragRef = useRef<{ from: number; to: number; pointerId: number } | null>(null)
   const secretTitleTapsRef = useRef<number[]>([])
   const nextEmptySlot = photoSlots.indexOf(null)
@@ -266,6 +268,7 @@ export default function CandidatePhotos() {
   const clearCandidate = () => {
     setSelectedCandidate(undefined)
     setCandidateNumber("")
+    setCandidateNumberError("")
     setCandidateName("")
     setGallery(undefined)
     setArchives(undefined)
@@ -281,29 +284,29 @@ export default function CandidatePhotos() {
     if (taps.length < 6) return
     secretTitleTapsRef.current = []
 
-    const pin = window.prompt("Suppression d’urgence des photos\n\nEntrez le NIP pour continuer :")
+    const pin = window.prompt("Suppression d’urgence des photos et numéros de candidat\n\nEntrez le NIP pour continuer :")
     if (pin === null) return
     if (pin.trim() !== "13415") {
       setMessage("NIP invalide. Aucune photo n’a été supprimée.")
       return
     }
-    if (!window.confirm("Supprimer définitivement toutes les photos de candidats de cette tablette et du serveur? Cette action est irréversible.")) return
+    if (!window.confirm("Supprimer définitivement toutes les photos, tous les numéros de candidat et les notes liées à ces numéros, sur cette tablette et le serveur? Cette action est irréversible.")) return
 
     setPurging(true)
     setMessage("Suppression complète des photos en cours…")
     closeCamera()
-    void purgeAllCandidatePhotos(pin.trim()).then(({ serverDeleted }) => {
+    void purgeAllCandidatePhotos(pin.trim()).then(({ serverDeleted, candidateNumbersCleared }) => {
       clearCandidate()
       setPendingUploads([])
       if (serverDeleted === null) {
-        setMessage("Toutes les copies locales ont été supprimées. Connectez la tablette à Internet et répétez l’opération pour vérifier le serveur.")
+        setMessage("Toutes les photos et tous les numéros de candidat locaux ont été supprimés. Connectez la tablette à Internet et répétez l’opération pour nettoyer le serveur.")
       } else {
-        setMessage(`Toutes les traces de photos ont été supprimées (${serverDeleted} fichier${serverDeleted === 1 ? "" : "s"} sur le serveur).`)
+        setMessage(`Toutes les traces de photos ont été supprimées (${serverDeleted} fichier${serverDeleted === 1 ? "" : "s"} sur le serveur) et ${candidateNumbersCleared} numéro${candidateNumbersCleared === 1 ? "" : "s"} de candidat ont été effacés.`)
       }
     }).catch((error) => {
       clearCandidate()
       setPendingUploads([])
-      setMessage(`Les copies locales ont été supprimées, mais le nettoyage du serveur a échoué : ${error instanceof Error ? error.message : "erreur inconnue"}`)
+      setMessage(`Les photos et numéros locaux ont été supprimés, mais le nettoyage du serveur a échoué : ${error instanceof Error ? error.message : "erreur inconnue"}`)
     }).finally(() => setPurging(false))
   }
 
@@ -316,8 +319,19 @@ export default function CandidatePhotos() {
     }
     const number = candidateNumber.trim()
     const name = candidateName.trim()
-    if (!number || !name) {
-      setMessage("Entrez le numéro et le nom du candidat.")
+    if (!number) {
+      const warning = "Le numéro du candidat est obligatoire avant d’enregistrer les photos."
+      setCandidateNumberError(warning)
+      setMessage(warning)
+      requestAnimationFrame(() => {
+        candidateNumberInputRef.current?.focus()
+        candidateNumberInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+      })
+      return
+    }
+    setCandidateNumberError("")
+    if (!name) {
+      setMessage("Entrez le nom du candidat.")
       return
     }
     const facePhoto = photoSlots[0]
@@ -419,23 +433,45 @@ export default function CandidatePhotos() {
                   setSelectedCandidate(candidate)
                   const pending = pendingUploads.find((upload) => upload.assignNumber && upload.candidateId === candidate.id)
                   setCandidateNumber(candidate.candidate_number ?? pending?.candidateNumber ?? "")
+                  setCandidateNumberError("")
                   setCandidateName(`${candidate.name.trim()} ${candidate.surname.trim()}`)
                 }}
                 onClear={clearCandidate}
               />
             </div>
             <label className="font-bold">
-              Numéro du candidat
+              Numéro du candidat <span className="text-red-700">(obligatoire)</span>
               <input
+                ref={candidateNumberInputRef}
                 value={candidateNumber}
-                onChange={(event) => setCandidateNumber(event.target.value)}
+                onChange={(event) => {
+                  setCandidateNumber(event.target.value)
+                  if (event.target.value.trim()) setCandidateNumberError("")
+                }}
                 readOnly={Boolean(selectedCandidate?.candidate_number)}
+                aria-invalid={Boolean(candidateNumberError)}
+                aria-describedby={!candidateNumber.trim() && (selectedCandidate || photoCount > 0 || candidateNumberError)
+                  ? "candidate-number-warning"
+                  : undefined}
                 maxLength={20}
                 inputMode="numeric"
                 autoComplete="off"
                 placeholder="Numéro à attribuer avec les photos"
-                className="mt-2 w-full rounded-xl border border-[#d9e3d2] bg-[#fbfcfa] px-4 py-4 text-lg outline-none focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"
+                className={`mt-2 w-full rounded-xl border bg-[#fbfcfa] px-4 py-4 text-lg outline-none ${candidateNumberError
+                  ? "border-red-600 ring-4 ring-red-100 focus:border-red-700"
+                  : "border-[#d9e3d2] focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/10"}`}
               />
+              {!candidateNumber.trim() && (selectedCandidate || photoCount > 0 || candidateNumberError) && (
+                <span
+                  id="candidate-number-warning"
+                  role={candidateNumberError ? "alert" : "status"}
+                  className={`mt-2 block rounded-xl px-4 py-3 text-sm font-black ${candidateNumberError
+                    ? "border border-red-300 bg-red-50 text-red-800"
+                    : "border border-amber-300 bg-amber-50 text-amber-900"}`}
+                >
+                  {candidateNumberError || "Ce candidat n’a pas encore de numéro. Entrez-en un avant d’enregistrer les photos."}
+                </span>
+              )}
             </label>
             {!selectedCandidate && (
               <label className="font-bold">
@@ -536,7 +572,7 @@ export default function CandidatePhotos() {
                             onClick={() => reorderPhoto(index, 0)}
                             className="w-full rounded-xl bg-[#486718] px-3 py-3 text-sm font-black text-white"
                           >
-                            ★ Mettre en première position
+                            Utiliser comme photo de face
                           </button>
                         )}
                         <div className="grid grid-cols-3 gap-2">

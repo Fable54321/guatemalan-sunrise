@@ -102,5 +102,5 @@ export async function findInterviewDraftForCandidate(candidateId: number, sectio
   ])
   const drafts = await listResumableInterviewDrafts(archives, finishedIds)
   return drafts.find((draft) => draft.candidate.candidateId === candidateId
-    && (!sectionCode || !draft.sectionCode || draft.sectionCode === sectionCode)) ?? null
+    && (sectionCode ? draft.sectionCode === sectionCode : !draft.sectionCode)) ?? null
 }

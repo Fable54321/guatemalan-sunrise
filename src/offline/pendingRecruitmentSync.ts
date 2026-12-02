@@ -3,12 +3,14 @@ import { listPendingNativePackages, subscribeToPendingNativePackages } from "../
 import { readPendingCandidateNotes, subscribeToPendingCandidateNotes } from "./candidateNoteDb"
 import { getPendingCandidatePhotos, subscribeToPendingCandidatePhotos } from "./candidatePhotoDb"
 import { getPendingInterviews, subscribeToPendingInterviews } from "./interviewDb"
+import { listCandidateDecisions, subscribeToCandidateDecisions } from "./candidateDecisionDb"
 
 export async function getPendingRecruitmentSync() {
-  const [interviews, photos, archives] = await Promise.all([
+  const [interviews, photos, archives, decisions] = await Promise.all([
     getPendingInterviews().catch(() => []),
     getPendingCandidatePhotos().catch(() => []),
     listPendingNativePackages().catch(() => []),
+    listCandidateDecisions().catch(() => []),
   ])
   const interviewIds = new Set(archives
     .filter((record) => record.kind === "interview" && !needsCandidateLink(record.lastError))
@@ -28,6 +30,7 @@ export async function getPendingRecruitmentSync() {
     interviews: interviewIds.size,
     photos: photoIds.size,
     notes: Object.keys(readPendingCandidateNotes()).length,
+    decisions: decisions.filter((decision) => decision.pendingServer).length,
   }
 }
 
@@ -37,6 +40,7 @@ export function subscribeToPendingRecruitmentSync(listener: () => void) {
     subscribeToPendingCandidatePhotos(listener),
     subscribeToPendingCandidateNotes(listener),
     subscribeToPendingNativePackages(listener),
+    subscribeToCandidateDecisions(listener),
   ]
   return () => subscriptions.forEach((unsubscribe) => unsubscribe())
 }

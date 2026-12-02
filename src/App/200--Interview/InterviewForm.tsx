@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from "react-router-dom"
+import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams } from "react-router-dom"
 import CandidatePicker from "../CandidatePicker"
 import type { RosterCandidate } from "../../api/candidateRoster"
 import {
@@ -340,6 +340,7 @@ export default function InterviewFormRoute() {
   const { draftId } = useParams()
   const location = useLocation()
   const requestedSectionCode = new URLSearchParams(location.search).get("section") || undefined
+  if (!draftId && !requestedSectionCode) return <Navigate to="/" replace />
   return <InterviewForm
     key={`${location.key}-${requestedSectionCode ?? "all"}`}
     resumeDraftId={draftId}
@@ -929,6 +930,8 @@ function InterviewForm({
                         selectedName={selectedName}
                         selectedCandidateId={candidateId}
                         showFacePhotos
+                        showInterviewProgress
+                        sectionCode={sectionCode}
                         searchByNumber
                         selectionHeader={interviewHeader}
                         canClearSelection={step === 0}
@@ -1142,7 +1145,7 @@ function InterviewForm({
                     disabled={submitting}
                     className="rounded-xl border border-red-200 bg-white px-5 py-4 text-xl font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
                   >
-                    Recommencer lâ€™entrevue
+                    Recommencer l'entrevue
                   </button>
                 )}
               </div>

@@ -8,10 +8,12 @@ import {
 } from "../offline/interviewDb"
 import { getLocalInterviewFormDefinition } from "../offline/interviewQuestionsCache"
 import { getCompleteNearbyInterview, listCompleteNearbyInterviews } from "../offline/nearbyInterviewDb"
+import type { CandidateDecision } from "../types/candidateDecision"
+import { listCandidateDecisions, seedCandidateDecision } from "../offline/candidateDecisionDb"
 
 type JsonRecord = Record<string, unknown>
 
-export type CandidateDecision = "taken" | "not_taken" | "blacklisted"
+export type { CandidateDecision } from "../types/candidateDecision"
 
 export type CompletedInterviewSummary = {
   id: string
@@ -21,6 +23,7 @@ export type CompletedInterviewSummary = {
   photoUrl?: string
   completedAt?: string
   decision: CandidateDecision | null
+  decisionUpdatedAt?: string
   notTakenComment: string
   sectionCodes: string[]
 }
@@ -126,6 +129,7 @@ function summaryFrom(value: unknown): CompletedInterviewSummary | null {
       interview.updated_at,
     ) || undefined,
     decision,
+    decisionUpdatedAt: firstString(interview.decision_updated_at, candidate.decision_updated_at) || undefined,
     notTakenComment: typeof rawNotTakenComment === "string" ? rawNotTakenComment : "",
     sectionCodes: asArray(interview.section_codes ?? interview.sectionCodes)
       .filter((code): code is string => typeof code === "string" && Boolean(code)),
@@ -281,6 +285,31 @@ function mergeSummaries(
     .sort((left, right) => (right.completedAt ?? "").localeCompare(left.completedAt ?? ""))
 }
 
+async function mergeLocalDecisions<T extends CompletedInterviewSummary>(interviews: T[]) {
+  await Promise.all(interviews.map(async (interview) => {
+    if (interview.candidateId === undefined || !interview.decision) return
+    await seedCandidateDecision({
+      candidateId: interview.candidateId,
+      candidateNumber: interview.candidateNumber,
+      candidateName: interview.candidateName,
+      decision: interview.decision,
+      notTakenComment: interview.notTakenComment,
+      updatedAt: interview.decisionUpdatedAt ?? interview.completedAt ?? "1970-01-01T00:00:00.000Z",
+    })
+  }))
+  const localByCandidate = new Map((await listCandidateDecisions())
+    .map((record) => [record.candidateId, record]))
+  return interviews.map((interview) => {
+    const local = interview.candidateId === undefined ? undefined : localByCandidate.get(interview.candidateId)
+    return local ? {
+      ...interview,
+      decision: local.decision,
+      notTakenComment: local.notTakenComment,
+      decisionUpdatedAt: local.updatedAt,
+    } : interview
+  })
+}
+
 const warmingDetails = new Set<string>()
 
 async function warmCompletedInterviewDetails(interviews: CompletedInterviewSummary[]) {
@@ -307,22 +336,24 @@ async function warmCompletedInterviewDetails(interviews: CompletedInterviewSumma
 export async function getCompletedInterviews() {
   const nearby = await listCompleteNearbyInterviews().catch(() => [])
   try {
-    return mergeSummaries(await fetchCompletedInterviews(), nearby)
+    return mergeLocalDecisions(mergeSummaries(await fetchCompletedInterviews(), nearby))
   } catch (error) {
     const cached = await getCachedCompletedInterviewSummaries().catch(() => null)
-    if (cached !== null || nearby.length > 0) return mergeSummaries(cached ?? [], nearby)
+    if (cached !== null || nearby.length > 0) return mergeLocalDecisions(mergeSummaries(cached ?? [], nearby))
     throw error
   }
 }
 
 export async function getCompletedInterview(id: string): Promise<CompletedInterviewDetail> {
   try {
-    return await fetchCompletedInterview(id)
+    return (await mergeLocalDecisions([await fetchCompletedInterview(id)]))[0]
   } catch (error) {
     const cached = await getCachedCompletedInterview(id).catch(() => null)
-    if ((cached?.sectionCodes?.length ?? 0) >= 3) return cached as CompletedInterviewDetail
+    if ((cached?.sectionCodes?.length ?? 0) >= 3) {
+      return (await mergeLocalDecisions([cached as CompletedInterviewDetail]))[0]
+    }
     const nearby = await getCompleteNearbyInterview(id).catch(() => null)
-    if (nearby) return nearby
+    if (nearby) return (await mergeLocalDecisions([nearby]))[0]
     throw error
   }
 }
@@ -336,6 +367,7 @@ export async function saveCandidateDecision(
   candidateId: number,
   decision: CandidateDecision,
   notTakenComment: string,
+  updatedAt: string,
 ) {
   const response = await recruitmentRequest(
     `/candidate-interviews/roster/${candidateId}/decision`,
@@ -346,6 +378,7 @@ export async function saveCandidateDecision(
       body: JSON.stringify({
         decision,
         not_taken_comment: decision === "not_taken" ? notTakenComment : undefined,
+        updated_at: updatedAt,
       }),
     },
   )
@@ -354,10 +387,15 @@ export async function saveCandidateDecision(
     throw new Error(firstString(payload.error) || "Impossible d\u2019enregistrer la d\u00e9cision.")
   }
   const candidate = asRecord(payload.candidate)
+  const isBlacklisted = candidate.is_blacklisted === true
+  const isTaken = candidate.is_taken
   return {
-    decision,
+    decision: (isBlacklisted
+      ? "blacklisted"
+      : isTaken === true ? "taken" : "not_taken") as CandidateDecision,
     notTakenComment: typeof candidate.not_taken_comment === "string"
       ? candidate.not_taken_comment
       : "",
+    updatedAt: firstString(candidate.decision_updated_at, updatedAt),
   }
 }
