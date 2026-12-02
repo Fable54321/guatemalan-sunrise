@@ -24,6 +24,7 @@ import {
   deleteNativeInterviewDraft,
 } from "../../native/nativeArchive"
 import { formatGuatemalaPhone, isValidGuatemalaPhone } from "../../utils/phoneNumbers"
+import { rememberLocalInterviewSection } from "../../offline/nearbyInterviewDb"
 
 const sectionLabels: Record<string, { title: string; eyebrow: string }> = {
   group_meeting: { title: "Rencontre de groupe", eyebrow: "" },
@@ -631,7 +632,7 @@ function InterviewForm({
         customPracticalTasks,
         generalInformationComment,
       })
-      await queueInterview({
+      const queuedInterview = {
         clientSubmissionId,
         sectionCode,
         candidate,
@@ -641,7 +642,9 @@ function InterviewForm({
         generalInformationComment: generalInformationComment.trim(),
         createdAt: new Date().toISOString(),
         attempts: 0,
-      }, draftId)
+      }
+      await queueInterview(queuedInterview, draftId)
+      await rememberLocalInterviewSection(queuedInterview).catch(() => undefined)
       await deleteNativeInterviewDraft(draftId).catch(() => undefined)
       setSavedLocally(true)
       if (navigator.onLine) void syncRecruitment().catch(() => undefined)

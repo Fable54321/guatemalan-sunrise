@@ -67,10 +67,43 @@ const Home = () => {
         <NearbyTabletStatus />
 
         <section
-          className="w-full max-w-xl py-10 sm:py-14"
+          className="w-full max-w-xl pb-10 sm:pb-14 pt-4"
           aria-label="Sections de l’entrevue"
         >
           <div className="space-y-4">
+            <Link
+              to="/candidate-photos"
+              className="group block rounded-[1.75rem] border border-[#dbe5d4] bg-secondary p-6 text-white shadow-[0_14px_40px_rgba(43,70,28,0.18)] backdrop-blur transition hover:-translate-y-1 sm:p-8"
+            >
+              <span className="mb-5 grid h-12 w-12 place-items-center rounded-2xl bg-[#edf3e7] text-[#668f20]">
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-6 w-6"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <path
+                    d="M8.5 6 10 4h4l1.5 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3.5Z"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+              </span>
+              <span className="flex items-end justify-between gap-4">
+                <span className="text-2xl font-black tracking-tight sm:text-3xl">
+                  Prise de photo
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="text-2xl text-white transition-transform group-hover:translate-x-1"
+                >
+                  →
+                </span>
+              </span>
+            </Link>
+
             {loadingSections ? (
               <div className="rounded-[1.75rem] border border-[#dbe5d4] bg-white p-7 text-center font-bold text-[#64715f] shadow-sm">
                 Chargement des sections…
@@ -89,41 +122,7 @@ const Home = () => {
               ))
             )}
 
-            <Link
-              to="/candidate-photos"
-              className="group block rounded-[1.75rem] border border-[#dbe5d4] bg-white/85 p-6 text-[#35482e] shadow-[0_14px_40px_rgba(43,70,28,0.18)] backdrop-blur transition hover:-translate-y-1 sm:p-8"
-            >
-              <span className="mb-5 grid h-12 w-12 place-items-center rounded-2xl bg-[#edf3e7] text-[#668f20]">
-                <svg
-                  viewBox="0 0 24 24"
-                  className="h-6 w-6"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                >
-                  <path
-                    d="M4 16.5V19a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2.5M12 4v11m0-11 4 4m-4-4L8 8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </span>
-              <span className="flex items-end justify-between gap-4">
-                <span className="text-2xl font-black tracking-tight sm:text-3xl">
-                  Prise de photo
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="text-2xl text-[#668f20] transition-transform group-hover:translate-x-1"
-                >
-                  →
-                </span>
-              </span>
-            </Link>
-
             <div className="grid gap-3  sm:grid-cols-2">
-             
-            
               <Link
                 to="/interview-results"
                 className="rounded-2xl border text-[1.35rem] border-[#dbe5d4] bg-white px-5 py-4 text-center font-black text-[#35482e] shadow-sm sm:col-span-2"
@@ -150,7 +149,7 @@ function SectionLink({
       to={`/interviews/new?section=${encodeURIComponent(section.code)}`}
       className={
         primary
-          ? "group block rounded-[1.75rem] border border-[#587e1d] bg-[#5d861b] p-6 text-white shadow-[0_20px_50px_rgba(67,101,20,0.35)] transition hover:-translate-y-1 hover:bg-[#527818] sm:p-8"
+          ? "group block rounded-[1.75rem] border border-[#b9cf9f] bg-[#eef5e7] p-6 text-[#2f451f] shadow-[0_20px_50px_rgba(67,101,20,0.35)] transition hover:-translate-y-1 sm:p-8"
           : "group block rounded-[1.75rem] border border-[#b9cf9f] bg-[#eef5e7] p-6 text-[#2f451f] shadow-[0_14px_35px_rgba(43,70,28,0.16)] transition hover:-translate-y-1 sm:p-8"
       }
     >
@@ -160,7 +159,7 @@ function SectionLink({
         </span>
         <span
           aria-hidden="true"
-          className={`text-2xl transition-transform group-hover:translate-x-1 ${primary ? "text-white" : "text-[#668f20]"}`}
+          className={`text-2xl transition-transform group-hover:translate-x-1 text-[#668f20]`}
         >
           →
         </span>

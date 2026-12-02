@@ -112,6 +112,7 @@ export async function createInterview(
   answers: QuestionAnswers,
   practicalTaskAnswers: PracticalTaskAnswers,
   clientSubmissionId: string,
+  sectionCode: string | undefined,
   generalInformationComment = "",
   customPracticalTasks: PracticalTask[] = [],
 ) {
@@ -132,6 +133,7 @@ export async function createInterview(
       phone_number_2: formatGuatemalaPhone(candidate.phoneNumber2),
       general_information_comment: comment,
       client_submission_id: clientSubmissionId,
+      section_code: sectionCode,
       answers: [
         ...Object.entries(answers).map(([questionId, value]) => ({
           question_id: Number(questionId),
@@ -148,12 +150,14 @@ export async function createInterview(
   const result = await parseResponse<{
     interview: {
       id: number
+      candidate_id: number
       first_name: string
       last_name: string
       phone_number_1: string
       phone_number_2: string | null
       general_information_comment?: string | null
       client_submission_id: string
+      section_code?: string | null
     }
   }>(response)
   if (comment && !result.interview.general_information_comment?.trim()) {

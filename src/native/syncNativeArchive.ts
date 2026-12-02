@@ -23,6 +23,8 @@ type PhotoPayload = {
   candidateName: string
 }
 
+const INTERVIEW_SECTION_BACKFILL_KEY = "vegibec:interview-section-backfill-v1"
+
 function base64ToBlob(data: string, contentType = "image/jpeg") {
   const binary = atob(data.includes(",") ? data.slice(data.indexOf(",") + 1) : data)
   const bytes = new Uint8Array(binary.length)
@@ -33,7 +35,8 @@ function base64ToBlob(data: string, contentType = "image/jpeg") {
 export async function syncNativeArchive(queuedIds: Set<string>) {
   if (!isNativeArchiveAvailable() || !navigator.onLine) return
 
-  const packages = (await listNativePackages())
+  const allPackages = await listNativePackages()
+  const packages = allPackages
     .filter((record) => !queuedIds.has(record.id)
       && !(record.kind === "interview" && needsCandidateLink(record.lastError))
       && (record.status === "pending" || record.status === "failed" || record.status === "syncing"))
@@ -53,6 +56,7 @@ export async function syncNativeArchive(queuedIds: Set<string>) {
           payload.answers,
           payload.practicalTaskAnswers,
           payload.clientSubmissionId,
+          payload.sectionCode,
           payload.generalInformationComment,
           payload.customPracticalTasks ?? [],
         )
@@ -87,6 +91,41 @@ export async function syncNativeArchive(queuedIds: Set<string>) {
       await updateNativePackageStatus(record.id, "failed", {
         error: error instanceof Error ? error.message : "Synchronization failed",
       })
+    }
+  }
+
+  let needsSectionBackfill = true
+  try {
+    needsSectionBackfill = localStorage.getItem(INTERVIEW_SECTION_BACKFILL_KEY) !== "complete"
+  } catch {
+    // Retrying this idempotent metadata update is safe when storage is unavailable.
+  }
+  if (!needsSectionBackfill) return
+
+  let backfillComplete = true
+  for (const record of allPackages.filter((item) => item.kind === "interview" && item.status === "synced")) {
+    const payload = JSON.parse(record.payloadJson) as InterviewPayload
+    if (!payload.sectionCode) continue
+    try {
+      await createInterview(
+        payload.candidate,
+        payload.answers,
+        payload.practicalTaskAnswers,
+        payload.clientSubmissionId,
+        payload.sectionCode,
+        payload.generalInformationComment,
+        payload.customPracticalTasks ?? [],
+      )
+    } catch (error) {
+      backfillComplete = false
+      if (error instanceof SignInRequired) throw error
+    }
+  }
+  if (backfillComplete) {
+    try {
+      localStorage.setItem(INTERVIEW_SECTION_BACKFILL_KEY, "complete")
+    } catch {
+      // The server updates succeeded; a future retry remains idempotent.
     }
   }
 }

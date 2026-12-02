@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 import { Link } from "react-router-dom"
 import { Capacitor } from "@capacitor/core"
 import { Camera, CameraDirection, CameraResultType, CameraSource } from "@capacitor/camera"
@@ -32,9 +32,12 @@ export default function CandidatePhotos() {
   const [archives, setArchives] = useState<{ candidateId: number; batches: ArchivedPhotoBatch[] }>()
   const [saving, setSaving] = useState(false)
   const [online, setOnline] = useState(() => navigator.onLine)
+  const [draggedSlot, setDraggedSlot] = useState<number | null>(null)
+  const [dragOverSlot, setDragOverSlot] = useState<number | null>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const pointerDragRef = useRef<{ from: number; to: number; pointerId: number } | null>(null)
   const nextEmptySlot = photoSlots.indexOf(null)
   const photoCount = photoSlots.filter(Boolean).length
   const candidateId = selectedCandidate?.id
@@ -138,6 +141,73 @@ export default function CandidatePhotos() {
     setPhotoSlots((current) => current.map((value, index) => index === slot ? photo : value))
   }
 
+  const removePhoto = (slot: number) => {
+    setPhotoSlots((current) => {
+      const photos = current.filter((photo, index): photo is Blob => index !== slot && photo !== null)
+      return [...photos, ...Array<null>(PHOTO_LABELS.length - photos.length).fill(null)]
+    })
+  }
+
+  const reorderPhoto = (from: number, to: number) => {
+    if (from === to) return
+    setPhotoSlots((current) => {
+      const photo = current[from]
+      if (!photo) return current
+      const photos = current.filter((item): item is Blob => item !== null)
+      const fromOrder = photos.indexOf(photo)
+      const target = current[to]
+      const targetOrder = target ? photos.indexOf(target) : photos.length
+      if (fromOrder < 0 || targetOrder < 0) return current
+      photos.splice(fromOrder, 1)
+      photos.splice(Math.min(targetOrder, photos.length), 0, photo)
+      return [...photos, ...Array<null>(PHOTO_LABELS.length - photos.length).fill(null)]
+    })
+  }
+
+  const movePhotoBy = (slot: number, offset: -1 | 1) => {
+    const occupiedSlots = photoSlots
+      .map((photo, index) => photo ? index : -1)
+      .filter((index) => index >= 0)
+    const position = occupiedSlots.indexOf(slot)
+    const target = occupiedSlots[position + offset]
+    if (target !== undefined) reorderPhoto(slot, target)
+  }
+
+  const resetDrag = () => {
+    pointerDragRef.current = null
+    setDraggedSlot(null)
+    setDragOverSlot(null)
+  }
+
+  const startPointerDrag = (event: ReactPointerEvent<HTMLButtonElement>, slot: number) => {
+    if (event.pointerType === "mouse") return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    pointerDragRef.current = { from: slot, to: slot, pointerId: event.pointerId }
+    setDraggedSlot(slot)
+    setDragOverSlot(slot)
+  }
+
+  const continuePointerDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = pointerDragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    event.preventDefault()
+    const target = document.elementFromPoint(event.clientX, event.clientY)
+      ?.closest<HTMLElement>("[data-photo-slot]")
+    const slot = Number(target?.dataset.photoSlot)
+    if (Number.isInteger(slot) && slot >= 0 && slot < PHOTO_LABELS.length) {
+      drag.to = slot
+      setDragOverSlot(slot)
+    }
+  }
+
+  const finishPointerDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = pointerDragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    reorderPhoto(drag.from, drag.to)
+    resetDrag()
+  }
+
   const takePhoto = () => {
     const video = videoRef.current
     if (!video?.videoWidth || cameraSlot === null) return
@@ -197,6 +267,7 @@ export default function CandidatePhotos() {
     setGallery(undefined)
     setArchives(undefined)
     setPhotoSlots(PHOTO_LABELS.map(() => null))
+    resetDrag()
   }
 
   const saveAndContinue = async () => {
@@ -363,14 +434,98 @@ export default function CandidatePhotos() {
               <span className="font-bold text-[#64715f]">{photoCount} / {PHOTO_LABELS.length}</span>
             </div>
 
+            {photoCount > 1 && (
+              <p className="mb-4 rounded-xl bg-[#edf3e7] px-4 py-3 text-sm font-bold text-[#486718]">
+                Faites glisser les photos pour les réorganiser. Sur tablette, utilisez « Glisser » ou les flèches.
+                {!hasSavedPhotos && " La première photo sera la photo principale du candidat."}
+              </p>
+            )}
+
             <div className="grid min-h-44 grid-cols-2 gap-3">
               {photoLabels.map((label, index) => {
                 const photo = photoSlots[index]
+                const isPrimary = index === 0 && !hasSavedPhotos
                 return (
-                  <div key={label} className="space-y-2">
-                    <p className={`text-sm font-black ${index === 0 && !hasSavedPhotos ? "text-[#486718]" : "text-[#64715f]"}`}>{label}</p>
+                  <div
+                    key={label}
+                    data-photo-slot={index}
+                    onDragOver={(event) => {
+                      if (draggedSlot === null) return
+                      event.preventDefault()
+                      event.dataTransfer.dropEffect = "move"
+                      setDragOverSlot(index)
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault()
+                      const from = Number(event.dataTransfer.getData("text/photo-slot"))
+                      if (Number.isInteger(from)) reorderPhoto(from, index)
+                      resetDrag()
+                    }}
+                    className={`space-y-2 rounded-2xl p-2 transition ${
+                      dragOverSlot === index && draggedSlot !== index
+                        ? "bg-[#e1edcf] ring-2 ring-[#668f20]"
+                        : isPrimary && photo ? "bg-[#edf3e7] ring-2 ring-[#8baa5d]" : ""
+                    }`}
+                  >
+                    <p className={`text-sm font-black ${isPrimary ? "text-[#486718]" : "text-[#64715f]"}`}>
+                      {isPrimary ? "Photo principale du candidat" : label}
+                    </p>
                     {photo ? (
-                      <PhotoPreview photo={photo} label={label} onRemove={() => setPhoto(index, null)} />
+                      <>
+                        <div
+                          draggable
+                          onDragStart={(event) => {
+                            event.dataTransfer.effectAllowed = "move"
+                            event.dataTransfer.setData("text/photo-slot", String(index))
+                            setDraggedSlot(index)
+                            setDragOverSlot(index)
+                          }}
+                          onDragEnd={resetDrag}
+                          className={`cursor-grab active:cursor-grabbing ${draggedSlot === index ? "opacity-60" : ""}`}
+                        >
+                          <PhotoPreview photo={photo} label={isPrimary ? "Photo principale du candidat" : label} onRemove={() => removePhoto(index)} />
+                        </div>
+                        {!hasSavedPhotos && index > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => reorderPhoto(index, 0)}
+                            className="w-full rounded-xl bg-[#486718] px-3 py-3 text-sm font-black text-white"
+                          >
+                            ★ Mettre en première position
+                          </button>
+                        )}
+                        <div className="grid grid-cols-3 gap-2">
+                          <button
+                            type="button"
+                            disabled={index === 0}
+                            onClick={() => movePhotoBy(index, -1)}
+                            aria-label={`Déplacer ${label} vers la gauche`}
+                            className="rounded-xl border border-[#cfdcc5] bg-white px-3 py-2 font-black disabled:opacity-35"
+                          >
+                            ←
+                          </button>
+                          <button
+                            type="button"
+                            onPointerDown={(event) => startPointerDrag(event, index)}
+                            onPointerMove={continuePointerDrag}
+                            onPointerUp={finishPointerDrag}
+                            onPointerCancel={resetDrag}
+                            aria-label={`Faire glisser ${label}`}
+                            className="touch-none rounded-xl border border-[#cfdcc5] bg-white px-2 py-2 text-xs font-black"
+                          >
+                            ☰ Glisser
+                          </button>
+                          <button
+                            type="button"
+                            disabled={index >= photoCount - 1}
+                            onClick={() => movePhotoBy(index, 1)}
+                            aria-label={`Déplacer ${label} vers la droite`}
+                            className="rounded-xl border border-[#cfdcc5] bg-white px-3 py-2 font-black disabled:opacity-35"
+                          >
+                            →
+                          </button>
+                        </div>
+                      </>
                     ) : (
                       <button
                         type="button"

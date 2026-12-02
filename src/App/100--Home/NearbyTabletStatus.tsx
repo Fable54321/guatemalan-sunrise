@@ -121,17 +121,17 @@ export default function NearbyTabletStatus() {
   }
 
   const label = status.error
-    ? "Partage entre tablettes indisponible"
+    ? "Partage Bluetooth indisponible"
     : !status.pairingConfigured
-      ? "Configuration du partage requise"
+      ? "Configuration Bluetooth requise"
       : status.starting
-        ? "Activation du partage entre tablettes…"
+        ? "Activation du partage Bluetooth…"
         : status.authenticatedCount > 0
-          ? `${status.authenticatedCount} autre${status.authenticatedCount > 1 ? "s" : ""} tablette${status.authenticatedCount > 1 ? "s" : ""} connectée${status.authenticatedCount > 1 ? "s" : ""}`
-          : "Recherche des tablettes du groupe…"
+          ? `${status.authenticatedCount} autre${status.authenticatedCount > 1 ? "s" : ""} tablette${status.authenticatedCount > 1 ? "s" : ""} connectée${status.authenticatedCount > 1 ? "s" : ""} par Bluetooth`
+          : "Recherche Bluetooth des tablettes du groupe…"
 
   return (
-    <section className="mt-4 w-full max-w-xl rounded-3xl border border-[#cfdcc5] bg-white p-5 text-[#35482e] shadow-sm" aria-label="Partage entre tablettes">
+    <section className="mt-4 w-full max-w-xl rounded-3xl border border-[#cfdcc5] bg-white p-5 text-[#35482e] shadow-sm" aria-label="Partage Bluetooth entre tablettes">
       <div className="flex items-center gap-3 text-lg font-bold" role="status" title={status.error}>
         <span className={`h-3 w-3 shrink-0 rounded-full ${
           status.error

@@ -181,6 +181,7 @@ export async function cacheCompletedInterview(interview: CompletedInterviewDetai
     completedAt: interview.completedAt,
     decision: interview.decision,
     notTakenComment: interview.notTakenComment,
+    sectionCodes: interview.sectionCodes,
   }
   await cacheCompletedInterviewSummaries([
     summary,

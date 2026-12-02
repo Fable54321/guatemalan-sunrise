@@ -5,8 +5,35 @@ import { getPendingCandidatePhotos } from "./candidatePhotoDb"
 import { syncPendingInterviews } from "./syncPendingInterviews"
 import { syncCandidatePhotos } from "./syncCandidatePhotos"
 import { syncPendingCandidateNotes } from "./syncCandidateNotes"
+import { getPendingRecruitmentSync } from "./pendingRecruitmentSync"
 
 let activeSync: Promise<number> | undefined
+const LAST_SUCCESSFUL_SYNC_KEY = "vegibec:last-successful-server-sync"
+const successfulSyncChanged = new EventTarget()
+
+function recordSuccessfulSync() {
+  const syncedAt = new Date().toISOString()
+  try {
+    localStorage.setItem(LAST_SUCCESSFUL_SYNC_KEY, syncedAt)
+  } catch {
+    // The sync still succeeded if this display-only timestamp cannot be stored.
+  }
+  successfulSyncChanged.dispatchEvent(new CustomEvent("change", { detail: syncedAt }))
+}
+
+export function getLastSuccessfulRecruitmentSync() {
+  try {
+    return localStorage.getItem(LAST_SUCCESSFUL_SYNC_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function subscribeToSuccessfulRecruitmentSync(listener: (syncedAt: string) => void) {
+  const handler = (event: Event) => listener((event as CustomEvent<string>).detail)
+  successfulSyncChanged.addEventListener("change", handler)
+  return () => successfulSyncChanged.removeEventListener("change", handler)
+}
 
 async function runSync() {
   await syncPendingInterviews()
@@ -25,6 +52,8 @@ async function runSync() {
 
   const pendingPhotos = await syncCandidatePhotos()
   await syncPendingCandidateNotes()
+  const remaining = await getPendingRecruitmentSync()
+  if (!remaining.interviews && !remaining.photos && !remaining.notes) recordSuccessfulSync()
   return pendingPhotos
 }
 

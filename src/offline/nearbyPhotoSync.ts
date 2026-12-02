@@ -5,19 +5,32 @@ import {
   onNearbySyncStatus,
   startNearbySync,
   type NearbyFacePhotoRecord,
+  type NearbyInterviewMarkerRecord,
+  type NearbyInterviewSectionRecord,
+  type NearbySyncRecord,
   type NearbySyncStatus,
 } from "../native/nearbySync"
 import { storeCandidateFacePhoto } from "./candidateFacePhotos"
 import { rememberNearbyFacePhoto, listNearbyFacePhotos, subscribeToNearbyFacePhotos } from "./nearbyPhotoDb"
-import { updateCachedCandidateNumber } from "./interviewDb"
+import { getPendingInterviews, updateCachedCandidateNumber, type PendingInterview } from "./interviewDb"
 import { rememberCandidateFacePhoto } from "./candidateFacePhotos"
 import { listNativePackages } from "../native/nativeArchive"
 import { Directory, Filesystem } from "@capacitor/filesystem"
+import {
+  getRequiredInterviewSections,
+  listNearbyInterviewMarkers,
+  listNearbyInterviewSections,
+  rememberLocalInterviewSection,
+  rememberNearbyInterviewMarker,
+  rememberNearbyInterviewSection,
+  subscribeToNearbyInterviews,
+} from "./nearbyInterviewDb"
 
 let initialization: Promise<void> | null = null
 let connectionSignature = ""
 let sentInCurrentConnection = new Set<string>()
 let pumping: Promise<NearbyPhotoSyncResult> | null = null
+let pumpAgain = false
 let currentStatus: NearbySyncStatus | undefined
 
 export type NearbyPhotoSyncResult = {
@@ -46,13 +59,32 @@ function base64ToBlob(base64: string, mimeType: string) {
   return new Blob([bytes], { type: mimeType || "image/jpeg" })
 }
 
-function isFacePhotoRecord(record: NearbyFacePhotoRecord) {
+function isFacePhotoRecord(record: NearbySyncRecord): record is NearbyFacePhotoRecord {
   return record?.schema === 1
     && record.type === "candidate_face_photo"
     && typeof record.id === "string"
     && Number.isInteger(record.candidateId)
     && typeof record.photoBase64 === "string"
     && record.photoBase64.length > 0
+}
+
+function isInterviewMarkerRecord(record: NearbySyncRecord): record is NearbyInterviewMarkerRecord {
+  return record?.schema === 1
+    && record.type === "interview_section_marker"
+    && typeof record.id === "string"
+    && Number.isInteger(record.candidateId)
+    && typeof record.sectionCode === "string"
+    && Boolean(record.sectionCode)
+}
+
+function isInterviewSectionRecord(record: NearbySyncRecord): record is NearbyInterviewSectionRecord {
+  return record?.schema === 1
+    && record.type === "completed_interview_section"
+    && typeof record.id === "string"
+    && Number.isInteger(record.candidateId)
+    && typeof record.sectionCode === "string"
+    && Boolean(record.sectionCode)
+    && Array.isArray(record.answers)
 }
 
 function updateConnection(status: NearbySyncStatus) {
@@ -69,47 +101,110 @@ function updateConnection(status: NearbySyncStatus) {
   if (status.authenticatedCount > 0) void pumpNearbyPhotos()
 }
 
-async function receiveRecord(record: NearbyFacePhotoRecord) {
-  if (!isFacePhotoRecord(record)) return
-  const photo = base64ToBlob(record.photoBase64, record.mimeType)
-  const added = await rememberNearbyFacePhoto({
-    id: record.id,
-    candidateId: record.candidateId,
-    candidateNumber: record.candidateNumber,
-    candidateName: record.candidateName,
-    createdAt: record.createdAt,
-    photo,
-  })
-  if (!added) return
-  await storeCandidateFacePhoto(record.candidateId, photo)
-  if (record.candidateNumber) {
-    await updateCachedCandidateNumber(record.candidateId, record.candidateNumber).catch(() => undefined)
+async function receiveRecord(record: NearbySyncRecord) {
+  if (isFacePhotoRecord(record)) {
+    const photo = base64ToBlob(record.photoBase64, record.mimeType)
+    const added = await rememberNearbyFacePhoto({
+      id: record.id,
+      candidateId: record.candidateId,
+      candidateNumber: record.candidateNumber,
+      candidateName: record.candidateName,
+      createdAt: record.createdAt,
+      photo,
+    })
+    if (!added) return
+    await storeCandidateFacePhoto(record.candidateId, photo)
+    if (record.candidateNumber) {
+      await updateCachedCandidateNumber(record.candidateId, record.candidateNumber).catch(() => undefined)
+    }
+    return
+  }
+  if (isInterviewMarkerRecord(record)) {
+    await rememberNearbyInterviewMarker({
+      submissionId: record.id,
+      candidateId: record.candidateId,
+      candidateNumber: record.candidateNumber,
+      candidateName: record.candidateName,
+      sectionCode: record.sectionCode,
+      sectionName: record.sectionName,
+      createdAt: record.createdAt,
+    })
+    return
+  }
+  if (isInterviewSectionRecord(record)) {
+    await rememberNearbyInterviewSection({
+      submissionId: record.id,
+      candidateId: record.candidateId,
+      candidateNumber: record.candidateNumber,
+      candidateName: record.candidateName,
+      sectionCode: record.sectionCode,
+      sectionName: record.sectionName,
+      createdAt: record.createdAt,
+      generalInformationComment: record.generalInformationComment,
+      answers: record.answers,
+    })
   }
 }
 
 export function pumpNearbyPhotos() {
-  if (pumping) return pumping
+  if (pumping) {
+    pumpAgain = true
+    return pumping
+  }
   pumping = (async () => {
-    const records = await listNearbyFacePhotos()
+    const [photos, markers, sections, requiredSections] = await Promise.all([
+      listNearbyFacePhotos(),
+      listNearbyInterviewMarkers(),
+      listNearbyInterviewSections(),
+      getRequiredInterviewSections(),
+    ])
+    const requiredCodes = new Set(requiredSections.map((section) => section.code))
+    const markersByCandidate = new Map<number, Set<string>>()
+    markers.forEach((marker) => {
+      const codes = markersByCandidate.get(marker.candidateId) ?? new Set<string>()
+      codes.add(marker.sectionCode)
+      markersByCandidate.set(marker.candidateId, codes)
+    })
+    const completeCandidateIds = new Set([...markersByCandidate]
+      .filter(([, codes]) => [...requiredCodes].every((code) => codes.has(code)))
+      .map(([candidateId]) => candidateId))
+    const eligibleSections = sections.filter((section) => completeCandidateIds.has(section.candidateId))
+    const recordKeys = [
+      ...photos.map((record) => `photo:${record.id}`),
+      ...markers.map((record) => `marker:${record.submissionId}`),
+      ...eligibleSections.map((record) => `section:${record.submissionId}`),
+    ]
     const pairingConfigured = currentStatus?.pairingConfigured ?? false
     const connected = (currentStatus?.authenticatedCount ?? 0) > 0
     if (!pairingConfigured || !connected) {
       return {
         pairingConfigured,
         connected,
-        totalRecords: records.length,
+        totalRecords: recordKeys.length,
         sentRecords: 0,
-        alreadySyncedRecords: records.filter((record) => sentInCurrentConnection.has(record.id)).length,
+        alreadySyncedRecords: recordKeys.filter((key) => sentInCurrentConnection.has(key)).length,
         failedRecords: 0,
       }
     }
 
     let sentRecords = 0
     let failedRecords = 0
-    for (const record of records) {
-      if (sentInCurrentConnection.has(record.id)) continue
+    const send = async (key: string, record: NearbySyncRecord) => {
+      if (sentInCurrentConnection.has(key)) return
       try {
-        const wireRecord: NearbyFacePhotoRecord = {
+        const result = await broadcastNearbyRecord(record)
+        if (result.recipientCount > 0) {
+          sentInCurrentConnection.add(key)
+          sentRecords += 1
+        } else {
+          failedRecords += 1
+        }
+      } catch {
+        failedRecords += 1
+      }
+    }
+    for (const record of photos) {
+      await send(`photo:${record.id}`, {
           schema: 1,
           type: "candidate_face_photo",
           id: record.id,
@@ -119,25 +214,43 @@ export function pumpNearbyPhotos() {
           createdAt: record.createdAt,
           mimeType: record.photo.type || "image/jpeg",
           photoBase64: await blobToBase64(record.photo),
-        }
-        const result = await broadcastNearbyRecord(wireRecord)
-        if (result.recipientCount > 0) {
-          sentInCurrentConnection.add(record.id)
-          sentRecords += 1
-        } else {
-          failedRecords += 1
-        }
-      } catch {
-        failedRecords += 1
-      }
+      })
+    }
+    for (const record of markers) {
+      await send(`marker:${record.submissionId}`, {
+        schema: 1,
+        type: "interview_section_marker",
+        id: record.submissionId,
+        candidateId: record.candidateId,
+        candidateNumber: record.candidateNumber,
+        candidateName: record.candidateName,
+        sectionCode: record.sectionCode,
+        sectionName: record.sectionName,
+        createdAt: record.createdAt,
+      })
+    }
+    for (const record of eligibleSections) {
+      await send(`section:${record.submissionId}`, {
+        schema: 1,
+        type: "completed_interview_section",
+        id: record.submissionId,
+        candidateId: record.candidateId,
+        candidateNumber: record.candidateNumber,
+        candidateName: record.candidateName,
+        sectionCode: record.sectionCode,
+        sectionName: record.sectionName,
+        createdAt: record.createdAt,
+        generalInformationComment: record.generalInformationComment,
+        answers: record.answers,
+      })
     }
 
     return {
       pairingConfigured,
       connected,
-      totalRecords: records.length,
+      totalRecords: recordKeys.length,
       sentRecords,
-      alreadySyncedRecords: records.filter((record) => sentInCurrentConnection.has(record.id)).length,
+      alreadySyncedRecords: recordKeys.filter((key) => sentInCurrentConnection.has(key)).length,
       failedRecords,
     }
   })().catch((error) => ({
@@ -150,6 +263,10 @@ export function pumpNearbyPhotos() {
     error: error instanceof Error ? error.message : "Unable to synchronize nearby photos",
   })).finally(() => {
     pumping = null
+    if (pumpAgain) {
+      pumpAgain = false
+      void pumpNearbyPhotos()
+    }
   })
   return pumping
 }
@@ -168,11 +285,25 @@ export function initializeNearbyPhotoSync() {
       void receiveRecord(record).then(() => pumpNearbyPhotos())
     })
     subscribeToNearbyFacePhotos(() => void pumpNearbyPhotos())
+    subscribeToNearbyInterviews(() => void pumpNearbyPhotos())
+    const pendingInterviews = await getPendingInterviews().catch(() => [])
+    for (const interview of pendingInterviews) {
+      await rememberLocalInterviewSection(interview).catch(() => undefined)
+    }
     const existingRecords = await listNearbyFacePhotos()
     const migratedCandidates = new Set(existingRecords.map((record) => record.candidateId))
     const archives = await listNativePackages().catch(() => [])
     archives.sort((left, right) => left.createdAt.localeCompare(right.createdAt))
     for (const archive of archives) {
+      if (archive.kind === "interview") {
+        const payload = JSON.parse(archive.payloadJson) as Omit<PendingInterview, "createdAt" | "attempts">
+        await rememberLocalInterviewSection({
+          ...payload,
+          createdAt: archive.createdAt,
+          attempts: 0,
+        }).catch(() => undefined)
+        continue
+      }
       if (archive.kind !== "candidate_photos") continue
       const payload = JSON.parse(archive.payloadJson) as { candidateId?: number }
       const candidateId = payload.candidateId

@@ -4,6 +4,7 @@ import { getCompletedInterviews, type CompletedInterviewSummary } from "../../ap
 import { SignInRequired } from "../../api/recruitmentSession"
 import { getCachedCandidateRoster } from "../../offline/interviewDb"
 import CandidateFacePhoto from "../CandidateFacePhoto"
+import { subscribeToNearbyInterviews } from "../../offline/nearbyInterviewDb"
 
 const normalize = (value: string) => value
   .normalize("NFD")
@@ -16,6 +17,8 @@ export default function InterviewResults() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [reload, setReload] = useState(0)
+
+  useEffect(() => subscribeToNearbyInterviews(() => setReload((value) => value + 1)), [])
 
   useEffect(() => {
     let active = true

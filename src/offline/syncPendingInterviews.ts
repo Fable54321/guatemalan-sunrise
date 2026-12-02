@@ -39,6 +39,7 @@ async function runSync(): Promise<SyncResult> {
         interview.answers,
         interview.practicalTaskAnswers ?? {},
         interview.clientSubmissionId,
+        interview.sectionCode,
         interview.generalInformationComment ?? "",
         interview.customPracticalTasks ?? [],
       )
@@ -46,7 +47,7 @@ async function runSync(): Promise<SyncResult> {
         serverId: result.interview.id,
       })
       await removePendingInterview(interview.clientSubmissionId)
-      await getCompletedInterview(String(result.interview.id)).catch(() => undefined)
+      await getCompletedInterview(`candidate-${result.interview.candidate_id}`).catch(() => undefined)
       synced += 1
     } catch (error) {
       if (error instanceof SignInRequired) {
