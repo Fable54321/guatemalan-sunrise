@@ -20,6 +20,7 @@ type PhotoPayload = {
   clientSubmissionId: string
   candidateId?: number
   assignNumber?: boolean
+  makePrimary?: boolean
   candidateNumber: string
   candidateName: string
 }
@@ -77,6 +78,7 @@ export async function syncNativeArchive(queuedIds: Set<string>) {
         id: payload.clientSubmissionId,
         candidateId: payload.candidateId,
         assignNumber: payload.assignNumber,
+        makePrimary: payload.makePrimary,
         candidateNumber: payload.candidateNumber,
         candidateName: payload.candidateName,
         photos,

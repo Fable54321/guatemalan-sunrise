@@ -10,6 +10,7 @@ import { getLocalInterviewFormDefinition } from "../offline/interviewQuestionsCa
 import { getCompleteNearbyInterview, listCompleteNearbyInterviews } from "../offline/nearbyInterviewDb"
 import type { CandidateDecision } from "../types/candidateDecision"
 import { listCandidateDecisions, seedCandidateDecision } from "../offline/candidateDecisionDb"
+import { photoPredatesLastPurge } from "../offline/candidatePhotoPurgeState"
 
 type JsonRecord = Record<string, unknown>
 
@@ -165,7 +166,9 @@ async function fetchCompletedInterviews() {
   const payload = await response.json() as unknown
   const interviews = collectionFrom(payload)
     .map(summaryFrom)
-    .filter((interview): interview is CompletedInterviewSummary => interview !== null && interview.sectionCodes.length >= 3)
+    .filter((interview): interview is CompletedInterviewSummary => interview !== null
+      && interview.sectionCodes.length >= 3
+      && !photoPredatesLastPurge(interview.completedAt ?? ""))
     .sort((left, right) => (right.completedAt ?? "").localeCompare(left.completedAt ?? ""))
   await cacheCompletedInterviewSummaries(interviews).catch(() => undefined)
   void warmCompletedInterviewDetails(interviews)
@@ -258,6 +261,7 @@ async function fetchCompletedInterview(id: string) {
   const interview = unwrapInterview(payload)
   const summary = summaryFrom(interview)
   if (!summary || summary.sectionCodes.length < 3) throw new Error("Cette entrevue n’est pas encore complète.")
+  if (photoPredatesLastPurge(summary.completedAt ?? "")) throw new Error("Cette entrevue a été effacée de cette tablette.")
 
   const result = {
     ...summary,

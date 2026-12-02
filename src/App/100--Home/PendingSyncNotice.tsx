@@ -77,12 +77,12 @@ export default function PendingSyncNotice() {
       onClick={() => void manualSync()}
       aria-label="Synchroniser maintenant avec le serveur"
       title="Synchroniser maintenant"
-      className="inline-grid size-7 shrink-0 place-items-center text-[#5d861b] transition hover:text-[#416414] disabled:opacity-50"
+      className="inline-grid size-9 shrink-0 place-items-center rounded-full text-[#5d861b] transition hover:bg-[#edf3e7] hover:text-[#416414] disabled:opacity-50"
     >
       <svg
         aria-hidden="true"
         viewBox="0 0 24 24"
-        className={`size-4 ${syncing ? "animate-spin" : ""}`}
+        className={`size-5 ${syncing ? "animate-spin" : ""}`}
         fill="none"
         stroke="currentColor"
         strokeWidth="2"
@@ -100,14 +100,16 @@ export default function PendingSyncNotice() {
   return (
     <section aria-label="Synchronisation avec le serveur" className="mt-5 w-full max-w-xl px-3 text-center text-sm text-[#64715f]">
       <div role="status" className="inline-flex items-center justify-center gap-1 font-semibold">
-        <span>{hasPending || !formattedTime
-          ? "Les données d’entrevues seront envoyées automatiquement au serveur dès qu’une connexion Internet sera disponible."
-          : `Synchronisation avec le serveur réussie ${formattedTime}.`}</span>
+        <span>{hasPending
+          ? "Des données sont en attente. Elles seront envoyées automatiquement dès qu’Internet sera disponible; l’icône permet aussi de synchroniser maintenant."
+          : formattedTime
+            ? `Dernière synchronisation avec le serveur ${formattedTime}.`
+            : "La synchronisation se fera automatiquement dès qu’Internet sera disponible; l’icône permet aussi de la démarrer maintenant."}</span>
         {!(hasPending && formattedTime) && refreshButton}
       </div>
       {hasPending && formattedTime && (
         <div className="mt-1 inline-flex items-center justify-center gap-1 text-xs">
-          <span>Dernière synchronisation réussie {formattedTime}.</span>
+          <span>Dernière synchronisation {formattedTime}.</span>
           {refreshButton}
         </div>
       )}

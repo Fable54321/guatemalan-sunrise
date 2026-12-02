@@ -1,53 +1,58 @@
-import { deleteAllCandidatePhotos } from "../api/candidatePhotos"
-import { clearNativeCandidateNumbers, deleteAllNativeCandidatePhotoArchives } from "../native/nativeArchive"
+import { deleteAllNativeRecruitmentArchives } from "../native/nativeArchive"
+import { clearAllCandidateDecisions } from "./candidateDecisionDb"
+import { clearPendingCandidateFacePhotoSelections } from "./candidateFacePhotoSelectionDb"
 import { clearCandidateFacePhotos } from "./candidateFacePhotos"
 import { clearPendingCandidatePhotos } from "./candidatePhotoDb"
-import { clearNearbyFacePhotos } from "./nearbyPhotoDb"
-import { markCandidatePhotosPurged } from "./candidatePhotoPurgeState"
-import { clearLocalCandidateNumbers } from "./interviewDb"
-import { clearNearbyCandidateNumbers } from "./nearbyInterviewDb"
-import { clearCandidateDecisionNumbers } from "./candidateDecisionDb"
+import { markCandidatePhotosPurged, setTabletResetInProgress } from "./candidatePhotoPurgeState"
 import { clearCandidateNotesForNumberReset } from "./candidateNoteDb"
+import { clearTabletInterviewWorkData } from "./interviewDb"
+import { clearAllNearbyInterviews } from "./nearbyInterviewDb"
+import { clearNearbyFacePhotos } from "./nearbyPhotoDb"
 
-const CANDIDATE_OPTIONS_CACHE_KEY = "candidate-photo-options"
+const LOCAL_STORAGE_WORK_KEYS = [
+  "candidate-photo-options",
+  "vegibec:last-successful-server-sync",
+  "vegibec:interview-section-backfill-v1",
+]
 
-async function clearCachedPhotoResponses() {
+async function clearCachedRecruitmentResponses() {
   if (!("caches" in window)) return
   for (const cacheName of await caches.keys()) {
     const cache = await caches.open(cacheName)
     const requests = await cache.keys()
     await Promise.all(requests
-      .filter(({ url }) => url.includes("candidate-pictures") || url.includes("/candidate-interviews/roster/"))
+      .filter(({ url }) => url.includes("candidate-pictures")
+        || url.includes("/candidate-interviews")
+        || url.includes("/candidate-photos"))
       .map((request) => cache.delete(request)))
   }
 }
 
-export async function purgeAllCandidatePhotos(pin: string) {
+export async function purgeAllTabletWork(pin: string) {
   if (pin !== "13415") throw new Error("NIP invalide.")
 
-  markCandidatePhotosPurged()
-  await deleteAllNativeCandidatePhotoArchives()
-  await clearCandidateFacePhotos()
-  await clearLocalCandidateNumbers()
-  await Promise.all([
-    clearPendingCandidatePhotos(),
-    clearNearbyFacePhotos(),
-    clearNearbyCandidateNumbers(),
-    clearCandidateDecisionNumbers(),
-    clearNativeCandidateNumbers(),
-    clearCachedPhotoResponses(),
-  ])
-  clearCandidateNotesForNumberReset()
+  setTabletResetInProgress(true)
   try {
-    localStorage.removeItem(CANDIDATE_OPTIONS_CACHE_KEY)
-  } catch {
-    // The IndexedDB and native copies were still removed.
-  }
-
-  if (!navigator.onLine) return { serverDeleted: null, candidateNumbersCleared: null }
-  const result = await deleteAllCandidatePhotos(pin)
-  return {
-    serverDeleted: result.deletedPhotos,
-    candidateNumbersCleared: result.clearedCandidateNumbers,
+    markCandidatePhotosPurged()
+    await Promise.all([
+      deleteAllNativeRecruitmentArchives(),
+      clearTabletInterviewWorkData(),
+      clearPendingCandidatePhotos(),
+      clearCandidateFacePhotos(),
+      clearNearbyFacePhotos(),
+      clearAllNearbyInterviews(),
+      clearAllCandidateDecisions(),
+      clearCachedRecruitmentResponses(),
+    ])
+    clearCandidateNotesForNumberReset()
+    clearPendingCandidateFacePhotoSelections()
+    try {
+      LOCAL_STORAGE_WORK_KEYS.forEach((key) => localStorage.removeItem(key))
+    } catch {
+      // IndexedDB, native archives, and Cache Storage were still cleared.
+    }
+    return { localCleared: true }
+  } finally {
+    setTabletResetInProgress(false)
   }
 }

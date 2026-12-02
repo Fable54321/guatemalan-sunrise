@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import {
   getCandidateOptions,
@@ -6,7 +6,6 @@ import {
 } from "../../api/candidatePhotos"
 import { cacheCandidateNotes, migrateLegacyCandidateNotes, queueCandidateNote, readCandidateNotes, readPendingCandidateNotes } from "../../offline/candidateNoteDb"
 import { getPendingCandidatePhotos } from "../../offline/candidatePhotoDb"
-import { syncCandidateNote } from "../../offline/syncCandidateNotes"
 import CandidateFacePhoto from "../CandidateFacePhoto"
 
 const CANDIDATE_CACHE_KEY = "candidate-photo-options"
@@ -31,33 +30,8 @@ export default function CandidateNotesPage() {
   const [search, setSearch] = useState("")
   const [loading, setLoading] = useState(() => navigator.onLine)
   const [online, setOnline] = useState(() => navigator.onLine)
-  const saveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
-
-  const syncNote = useCallback(async (candidateNumber: string) => {
-    if (!Object.hasOwn(readPendingCandidateNotes(), candidateNumber)) return
-    if (!navigator.onLine) {
-      setSaveStatus((current) => ({ ...current, [candidateNumber]: "pending" }))
-      return
-    }
-
-    setSaveStatus((current) => ({ ...current, [candidateNumber]: "saving" }))
-    try {
-      await syncCandidateNote(candidateNumber)
-      const status = Object.hasOwn(readPendingCandidateNotes(), candidateNumber) ? "pending" : "saved"
-      setSaveStatus((current) => ({ ...current, [candidateNumber]: status }))
-    } catch {
-      setSaveStatus((current) => ({ ...current, [candidateNumber]: "error" }))
-    }
-  }, [])
-
-  const syncPendingNotes = useCallback(() => {
-    for (const candidateNumber of Object.keys(readPendingCandidateNotes())) {
-      void syncNote(candidateNumber)
-    }
-  }, [syncNote])
 
   useEffect(() => {
-    const timers = saveTimers.current
     migrateLegacyCandidateNotes()
 
     let active = true
@@ -93,7 +67,6 @@ export default function CandidateNotesPage() {
         setNotes(mergedNotes)
         localStorage.setItem(CANDIDATE_CACHE_KEY, JSON.stringify(options))
         cacheCandidateNotes(mergedNotes)
-        syncPendingNotes()
       }).catch(() => undefined).finally(() => {
         if (active) setLoading(false)
       })
@@ -101,7 +74,6 @@ export default function CandidateNotesPage() {
 
     const handleOnline = () => {
       setOnline(true)
-      syncPendingNotes()
     }
     const handleOffline = () => setOnline(false)
     window.addEventListener("online", handleOnline)
@@ -112,9 +84,8 @@ export default function CandidateNotesPage() {
       window.removeEventListener("online", handleOnline)
       window.removeEventListener("offline", handleOffline)
       objectUrls.forEach((url) => URL.revokeObjectURL(url))
-      timers.forEach((timer) => clearTimeout(timer))
     }
-  }, [syncPendingNotes])
+  }, [])
 
   const visibleCandidates = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
@@ -135,12 +106,6 @@ export default function CandidateNotesPage() {
     queueCandidateNote(candidateNumber, note)
     setSaveStatus((current) => ({ ...current, [candidateNumber]: "pending" }))
 
-    const currentTimer = saveTimers.current.get(candidateNumber)
-    if (currentTimer) clearTimeout(currentTimer)
-    saveTimers.current.set(candidateNumber, setTimeout(() => {
-      saveTimers.current.delete(candidateNumber)
-      void syncNote(candidateNumber)
-    }, 700))
   }
 
   return (
@@ -150,7 +115,7 @@ export default function CandidateNotesPage() {
           <div>
             <Link to="/" className="mb-2 inline-block text-sm font-black text-[#5d861b]">← Accueil</Link>
             <h1 className="text-3xl font-black tracking-tight sm:text-5xl">Notes des candidats</h1>
-            <p className="mt-2 font-semibold text-[#64715f]">Les notes et les photos sont synchronisées avec le serveur.</p>
+            <p className="mt-2 font-semibold text-[#64715f]">Les notes sont enregistrées sur la tablette et synchronisées automatiquement avec le serveur.</p>
           </div>
         </div>
 
@@ -221,12 +186,6 @@ export default function CandidateNotesPage() {
                       value={notes[candidate.candidateNumber] || ""}
                       maxLength={10000}
                       onChange={(event) => updateNote(candidate.candidateNumber, event.target.value)}
-                      onBlur={() => {
-                        const timer = saveTimers.current.get(candidate.candidateNumber)
-                        if (timer) clearTimeout(timer)
-                        saveTimers.current.delete(candidate.candidateNumber)
-                        void syncNote(candidate.candidateNumber)
-                      }}
                       placeholder={`Écrire une note sur ${candidate.candidateName}…`}
                       className="min-h-44 flex-1 resize-y rounded-2xl border border-[#cfddc5] bg-[#fbfcfa] p-4 text-base font-semibold leading-relaxed outline-none transition focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/15"
                     />

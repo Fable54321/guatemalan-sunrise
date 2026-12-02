@@ -280,6 +280,7 @@ export async function archiveCandidatePhotos(input: {
   id: string
   candidateId?: number
   assignNumber?: boolean
+  makePrimary?: boolean
   candidateNumber: string
   candidateName: string
   photos: Blob[]
@@ -304,6 +305,7 @@ export async function archiveCandidatePhotos(input: {
     clientSubmissionId: input.id,
     candidateId: input.candidateId,
     assignNumber: input.assignNumber,
+    makePrimary: input.makePrimary,
     candidateNumber: input.candidateNumber,
     candidateName: input.candidateName,
   }
@@ -417,6 +419,19 @@ export async function deleteAllNativeCandidatePhotoArchives() {
     ])
   }
   await connection.run("DELETE FROM local_packages WHERE kind = 'candidate_photos'")
+  nativeSyncQueueChanged.dispatchEvent(new Event("change"))
+}
+
+export async function deleteAllNativeRecruitmentArchives() {
+  if (!isNativeArchiveAvailable()) return
+  const connection = await database()
+  for (const path of [ARCHIVE_ROOT, LEGACY_ARCHIVE_ROOT]) {
+    await Promise.all([
+      Filesystem.rmdir({ path, directory: Directory.Data, recursive: true }).catch(() => undefined),
+      Filesystem.rmdir({ path, directory: Directory.Documents, recursive: true }).catch(() => undefined),
+    ])
+  }
+  await connection.run("DELETE FROM local_packages")
   nativeSyncQueueChanged.dispatchEvent(new Event("change"))
 }
 

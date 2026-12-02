@@ -93,6 +93,15 @@ export async function clearCandidateDecisionNumbers() {
   })))
 }
 
+export async function clearAllCandidateDecisions() {
+  const database = await openDatabase()
+  const transaction = database.transaction(STORE_NAME, "readwrite")
+  transaction.objectStore(STORE_NAME).clear()
+  await transactionComplete(transaction)
+  database.close()
+  decisionsChanged.dispatchEvent(new Event("change"))
+}
+
 export function subscribeToCandidateDecisions(listener: () => void) {
   decisionsChanged.addEventListener("change", listener)
   return () => decisionsChanged.removeEventListener("change", listener)

@@ -18,7 +18,6 @@ import {
 } from "../../offline/interviewDb"
 import { deleteInterviewDraft, findInterviewDraftForCandidate, flushInterviewDraft, hasInterviewDraftContent, loadInterviewDraft, scheduleInterviewDraftSave } from "../../offline/interviewDrafts"
 import { getLocalInterviewFormDefinition } from "../../offline/interviewQuestionsCache"
-import { syncRecruitment } from "../../offline/syncRecruitment"
 import {
   archiveInterview,
   deleteNativeInterviewDraft,
@@ -644,11 +643,10 @@ function InterviewForm({
         createdAt: new Date().toISOString(),
         attempts: 0,
       }
-      await queueInterview(queuedInterview, draftId)
       await rememberLocalInterviewSection(queuedInterview).catch(() => undefined)
+      await queueInterview(queuedInterview, draftId)
       await deleteNativeInterviewDraft(draftId).catch(() => undefined)
       setSavedLocally(true)
-      if (navigator.onLine) void syncRecruitment().catch(() => undefined)
     } catch {
       setPageError("Impossible d’enregistrer l’entrevue sur cet appareil. Réessayez.")
     } finally {

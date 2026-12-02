@@ -134,6 +134,7 @@ async function receiveRecord(record: NearbySyncRecord) {
     return
   }
   if (isInterviewMarkerRecord(record)) {
+    if (photoPredatesLastPurge(record.createdAt)) return
     await rememberNearbyInterviewMarker({
       submissionId: record.id,
       candidateId: record.candidateId,
@@ -146,6 +147,7 @@ async function receiveRecord(record: NearbySyncRecord) {
     return
   }
   if (isInterviewSectionRecord(record)) {
+    if (photoPredatesLastPurge(record.createdAt)) return
     await rememberNearbyInterviewSection({
       submissionId: record.id,
       candidateId: record.candidateId,
@@ -155,11 +157,13 @@ async function receiveRecord(record: NearbySyncRecord) {
       sectionName: record.sectionName,
       createdAt: record.createdAt,
       generalInformationComment: record.generalInformationComment,
+      serverSubmission: record.serverSubmission,
       answers: record.answers,
     })
     return
   }
   if (isCandidateDecisionRecord(record)) {
+    if (photoPredatesLastPurge(record.updatedAt)) return
     await rememberCandidateDecision({
       candidateId: record.candidateId,
       candidateNumber: photoPredatesLastPurge(record.updatedAt) ? "" : record.candidateNumber,
@@ -270,6 +274,7 @@ export function pumpNearbyPhotos() {
         sectionName: record.sectionName,
         createdAt: record.createdAt,
         generalInformationComment: record.generalInformationComment,
+        serverSubmission: record.serverSubmission,
         answers: record.answers,
       })
     }

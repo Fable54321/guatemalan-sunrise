@@ -1,5 +1,11 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core"
 import type { CandidateDecision } from "../types/candidateDecision"
+import type {
+  AnswerValue,
+  CandidateDetails,
+  PracticalTask,
+  PracticalTaskAnswers,
+} from "../api/candidateInterviews"
 
 export type NearbyEndpoint = {
   id: string
@@ -50,6 +56,13 @@ export type NearbyInterviewMarkerRecord = {
 export type NearbyInterviewSectionRecord = Omit<NearbyInterviewMarkerRecord, "type"> & {
   type: "completed_interview_section"
   generalInformationComment: string
+  serverSubmission?: {
+    candidate: CandidateDetails
+    answers: Record<number, AnswerValue>
+    practicalTaskAnswers: PracticalTaskAnswers
+    customPracticalTasks: PracticalTask[]
+    testOnly?: boolean
+  }
   answers: Array<{
     id: string
     section: string

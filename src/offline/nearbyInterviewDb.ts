@@ -2,11 +2,13 @@ import type { InterviewResultAnswer, CompletedInterviewDetail } from "../api/can
 import type { PendingInterview } from "./interviewDb"
 import { getCachedCandidateRoster } from "./interviewDb"
 import { getLocalInterviewFormDefinition } from "./interviewQuestionsCache"
+import type { NearbyInterviewSectionRecord } from "../native/nearbySync"
 
 const DATABASE_NAME = "vegibec-nearby-interview-sync"
 const DATABASE_VERSION = 1
 const MARKER_STORE = "sectionMarkers"
 const SECTION_STORE = "interviewSections"
+const SERVER_SYNCED_SUBMISSIONS_KEY = "vegibec:nearby-interview-server-synced"
 const nearbyInterviewsChanged = new EventTarget()
 
 export type NearbyInterviewMarker = {
@@ -22,6 +24,7 @@ export type NearbyInterviewMarker = {
 
 export type NearbyInterviewSection = NearbyInterviewMarker & {
   generalInformationComment: string
+  serverSubmission?: NearbyInterviewSectionRecord["serverSubmission"]
   answers: InterviewResultAnswer[]
 }
 
@@ -113,6 +116,21 @@ export async function clearNearbyCandidateNumbers() {
   nearbyInterviewsChanged.dispatchEvent(new Event("change"))
 }
 
+export async function clearAllNearbyInterviews() {
+  const database = await openDatabase()
+  const transaction = database.transaction([MARKER_STORE, SECTION_STORE], "readwrite")
+  transaction.objectStore(MARKER_STORE).clear()
+  transaction.objectStore(SECTION_STORE).clear()
+  await transactionComplete(transaction)
+  database.close()
+  try {
+    localStorage.removeItem(SERVER_SYNCED_SUBMISSIONS_KEY)
+  } catch {
+    // IndexedDB records were still removed.
+  }
+  nearbyInterviewsChanged.dispatchEvent(new Event("change"))
+}
+
 export async function getRequiredInterviewSections() {
   const form = await getLocalInterviewFormDefinition()
   const sectionIdsWithFields = new Set([
@@ -122,6 +140,67 @@ export async function getRequiredInterviewSections() {
   return form.sections
     .filter((section) => sectionIdsWithFields.has(section.id))
     .sort((left, right) => left.display_order - right.display_order || left.id - right.id)
+}
+
+function readServerSyncedSubmissions() {
+  try {
+    const value = JSON.parse(localStorage.getItem(SERVER_SYNCED_SUBMISSIONS_KEY) || "[]") as unknown
+    return new Set(Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [])
+  } catch {
+    return new Set<string>()
+  }
+}
+
+export function markNearbyInterviewSubmissionServerSynced(submissionId: string) {
+  const synced = readServerSyncedSubmissions()
+  if (synced.has(submissionId)) return
+  synced.add(submissionId)
+  try {
+    localStorage.setItem(SERVER_SYNCED_SUBMISSIONS_KEY, JSON.stringify([...synced]))
+  } catch {
+    // Server submissions are idempotent, so retrying is safe if this marker cannot be stored.
+  }
+  nearbyInterviewsChanged.dispatchEvent(new Event("change"))
+}
+
+export async function listPendingServerReadyNearbyInterviews() {
+  const [requiredSections, sections] = await Promise.all([
+    getRequiredInterviewSections(),
+    listNearbyInterviewSections(),
+  ])
+  const requiredCodes = requiredSections.map((section) => section.code)
+  const grouped = new Map<number, NearbyInterviewSection[]>()
+  for (const section of sections) {
+    const candidateSections = grouped.get(section.candidateId) ?? []
+    candidateSections.push(section)
+    grouped.set(section.candidateId, candidateSections)
+  }
+  const synced = readServerSyncedSubmissions()
+  const ready: PendingInterview[] = []
+  for (const candidateSections of grouped.values()) {
+    const byCode = new Map(candidateSections.map((section) => [section.sectionCode, section]))
+    if (!requiredCodes.every((code) => byCode.has(code))) continue
+    for (const code of requiredCodes) {
+      const section = byCode.get(code)
+      if (!section?.serverSubmission || synced.has(section.submissionId)) continue
+      ready.push({
+        clientSubmissionId: section.submissionId,
+        sectionCode: section.sectionCode,
+        candidate: {
+          ...section.serverSubmission.candidate,
+          candidateNumber: section.serverSubmission.candidate.candidateNumber || section.candidateNumber || undefined,
+        },
+        answers: section.serverSubmission.answers,
+        practicalTaskAnswers: section.serverSubmission.practicalTaskAnswers,
+        customPracticalTasks: section.serverSubmission.customPracticalTasks,
+        generalInformationComment: section.generalInformationComment,
+        createdAt: section.createdAt,
+        attempts: 0,
+        testOnly: section.serverSubmission.testOnly,
+      })
+    }
+  }
+  return ready.sort((left, right) => left.createdAt.localeCompare(right.createdAt))
 }
 
 export async function rememberLocalInterviewSection(interview: PendingInterview) {
@@ -147,6 +226,13 @@ export async function rememberLocalInterviewSection(interview: PendingInterview)
     sectionName: section.name,
     createdAt: interview.createdAt,
     generalInformationComment: interview.generalInformationComment ?? "",
+    serverSubmission: {
+      candidate: interview.candidate,
+      answers: interview.answers,
+      practicalTaskAnswers: interview.practicalTaskAnswers ?? {},
+      customPracticalTasks: interview.customPracticalTasks ?? [],
+      testOnly: interview.testOnly,
+    },
     answers: [
       ...Object.entries(interview.answers).map(([id, value]) => ({
         id: `${interview.clientSubmissionId}:question:${id}`,

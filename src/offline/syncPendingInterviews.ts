@@ -7,6 +7,10 @@ import {
 } from "./interviewDb"
 import { updateNativePackageStatus } from "../native/nativeArchive"
 import { getCompletedInterview } from "../api/candidateInterviewResults"
+import {
+  listPendingServerReadyNearbyInterviews,
+  markNearbyInterviewSubmissionServerSynced,
+} from "./nearbyInterviewDb"
 
 export type SyncResult = {
   synced: number
@@ -17,17 +21,22 @@ let activeSync: Promise<SyncResult> | null = null
 
 async function runSync(): Promise<SyncResult> {
   if (!navigator.onLine) {
-    const pending = await getPendingInterviews()
+    const pending = await listPendingServerReadyNearbyInterviews()
     return { synced: 0, remaining: pending.length }
   }
 
-  const pending = await getPendingInterviews()
+  const localPending = await getPendingInterviews()
+  const localIds = new Set(localPending.map((interview) => interview.clientSubmissionId))
+  for (const interview of localPending.filter((item) => item.testOnly)) {
+    await removePendingInterview(interview.clientSubmissionId)
+  }
+  const pending = await listPendingServerReadyNearbyInterviews()
   let synced = 0
 
   for (const interview of pending) {
-    // Remove records created by the temporary local-test mode instead of uploading them.
     if (interview.testOnly) {
-      await removePendingInterview(interview.clientSubmissionId)
+      if (localIds.has(interview.clientSubmissionId)) await removePendingInterview(interview.clientSubmissionId)
+      markNearbyInterviewSubmissionServerSynced(interview.clientSubmissionId)
       continue
     }
     if (needsCandidateLink(interview.lastError)) continue
@@ -46,7 +55,8 @@ async function runSync(): Promise<SyncResult> {
       await updateNativePackageStatus(interview.clientSubmissionId, "synced", {
         serverId: result.interview.id,
       })
-      await removePendingInterview(interview.clientSubmissionId)
+      if (localIds.has(interview.clientSubmissionId)) await removePendingInterview(interview.clientSubmissionId)
+      markNearbyInterviewSubmissionServerSynced(interview.clientSubmissionId)
       await getCompletedInterview(`candidate-${result.interview.candidate_id}`).catch(() => undefined)
       synced += 1
     } catch (error) {
@@ -56,7 +66,7 @@ async function runSync(): Promise<SyncResult> {
       }
       const message = error instanceof Error ? error.message : "Synchronization failed."
       await updateNativePackageStatus(interview.clientSubmissionId, "failed", { error: message })
-      await markPendingInterviewAttempt(interview, message)
+      if (localIds.has(interview.clientSubmissionId)) await markPendingInterviewAttempt(interview, message)
 
       if (!(error instanceof ApiError) || error.status === 401 || error.status >= 500) {
         break
@@ -66,7 +76,7 @@ async function runSync(): Promise<SyncResult> {
 
   return {
     synced,
-    remaining: (await getPendingInterviews()).length,
+    remaining: (await listPendingServerReadyNearbyInterviews()).length,
   }
 }
 

@@ -10,7 +10,6 @@ import { SignInRequired } from "../../api/recruitmentSession"
 import { cacheCompletedInterview } from "../../offline/interviewDb"
 import CandidateFacePhoto from "../CandidateFacePhoto"
 import { saveCandidateDecisionOffline } from "../../offline/candidateDecisions"
-import { syncRecruitment } from "../../offline/syncRecruitment"
 import { subscribeToCandidateDecisions } from "../../offline/candidateDecisionDb"
 
 function displayValue(value: unknown): string {
@@ -108,10 +107,7 @@ export default function InterviewResultDetail() {
         notTakenComment: saved.notTakenComment,
         decisionUpdatedAt: saved.updatedAt,
       }).catch(() => undefined)
-      setDecisionMessage(navigator.onLine
-        ? "Décision enregistrée sur cette tablette. Synchronisation avec le serveur en cours."
-        : "Décision enregistrée hors ligne. Elle sera partagée par Bluetooth et envoyée au serveur plus tard.")
-      if (navigator.onLine) void syncRecruitment().catch(() => undefined)
+      setDecisionMessage("Décision enregistrée sur cette tablette. Elle sera partagée par Bluetooth et synchronisée automatiquement avec le serveur.")
     } catch (cause) {
       setDecisionError(cause instanceof Error ? cause.message : "Impossible d\u2019enregistrer la d\u00e9cision.")
     } finally {

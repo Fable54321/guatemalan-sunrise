@@ -156,7 +156,34 @@ export async function saveCustomPracticalTask(task: PracticalTask) {
   return next
 }
 
-export const cacheCandidateRoster = (candidates: RosterCandidate[]) => cacheValue(ROSTER_CACHE_KEY, candidates)
+const candidateNumberValue = (value: string | null | undefined) => {
+  const number = typeof value === "string" ? value.trim() : ""
+  return number || null
+}
+
+export async function cacheCandidateRoster(candidates: RosterCandidate[]) {
+  const database = await openDatabase()
+  const transaction = database.transaction(CACHE_STORE, "readwrite")
+  const store = transaction.objectStore(CACHE_STORE)
+  const current = await requestResult(store.get(ROSTER_CACHE_KEY)) as CacheRecord<RosterCandidate[]> | undefined
+  const localNumbers = new Map(current?.value.map((candidate) => [
+    candidate.id,
+    candidateNumberValue(candidate.candidate_number),
+  ]) ?? [])
+  const merged = candidates.map((candidate) => ({
+    ...candidate,
+    candidate_number: candidateNumberValue(candidate.candidate_number)
+      ?? localNumbers.get(candidate.id)
+      ?? null,
+  }))
+  store.put({
+    key: ROSTER_CACHE_KEY,
+    value: merged,
+    updatedAt: new Date().toISOString(),
+  } satisfies CacheRecord<RosterCandidate[]>)
+  await transactionComplete(transaction)
+  return merged
+}
 
 export const getCachedCandidateRoster = () => getCachedValue<RosterCandidate[]>(ROSTER_CACHE_KEY)
 
@@ -190,13 +217,15 @@ export async function cacheCompletedInterview(interview: CompletedInterviewDetai
 }
 
 export async function updateCachedCandidateNumber(candidateId: number, candidateNumber: string) {
+  const safeCandidateNumber = candidateNumberValue(candidateNumber)
+  if (!safeCandidateNumber) return
   const database = await openDatabase()
   const transaction = database.transaction(CACHE_STORE, "readwrite")
   const store = transaction.objectStore(CACHE_STORE)
   const record = await requestResult(store.get(ROSTER_CACHE_KEY)) as CacheRecord<RosterCandidate[]> | undefined
   const candidate = record?.value.find((item) => item.id === candidateId)
-  if (record && candidate && candidate.candidate_number !== candidateNumber) {
-    candidate.candidate_number = candidateNumber
+  if (record && candidate && candidate.candidate_number !== safeCandidateNumber) {
+    candidate.candidate_number = safeCandidateNumber
     store.put(record)
   }
   await transactionComplete(transaction)
@@ -312,6 +341,35 @@ export async function clearLocalCandidateNumbers() {
     candidate: { ...interview.candidate, candidateNumber: undefined },
   }))
 
+  await transactionComplete(transaction)
+  pendingInterviewsChanged.dispatchEvent(new Event("change"))
+}
+
+export async function clearTabletInterviewWorkData() {
+  const database = await openDatabase()
+  const transaction = database.transaction([CACHE_STORE, DRAFT_STORE, PENDING_STORE], "readwrite")
+  const cacheStore = transaction.objectStore(CACHE_STORE)
+  const cacheRecords = await requestResult(cacheStore.getAll()) as CacheRecord<unknown>[]
+  const updatedAt = new Date().toISOString()
+  for (const record of cacheRecords) {
+    if (record.key === FORM_CACHE_KEY) continue
+    if (record.key === ROSTER_CACHE_KEY && Array.isArray(record.value)) {
+      cacheStore.put({
+        ...record,
+        value: (record.value as RosterCandidate[]).map((candidate) => ({
+          ...candidate,
+          candidate_number: null,
+          first_photo_url: null,
+          completed_section_codes: [],
+        })),
+        updatedAt,
+      })
+      continue
+    }
+    cacheStore.delete(record.key)
+  }
+  transaction.objectStore(DRAFT_STORE).clear()
+  transaction.objectStore(PENDING_STORE).clear()
   await transactionComplete(transaction)
   pendingInterviewsChanged.dispatchEvent(new Event("change"))
 }

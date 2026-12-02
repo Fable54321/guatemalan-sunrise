@@ -1,29 +1,34 @@
-import { needsCandidateLink } from "../api/candidateInterviews"
 import { listPendingNativePackages, subscribeToPendingNativePackages } from "../native/nativeArchive"
 import { readPendingCandidateNotes, subscribeToPendingCandidateNotes } from "./candidateNoteDb"
 import { getPendingCandidatePhotos, subscribeToPendingCandidatePhotos } from "./candidatePhotoDb"
-import { getPendingInterviews, subscribeToPendingInterviews } from "./interviewDb"
+import { subscribeToPendingInterviews } from "./interviewDb"
 import { listCandidateDecisions, subscribeToCandidateDecisions } from "./candidateDecisionDb"
+import {
+  listPendingCandidateFacePhotoSelections,
+  subscribeToPendingCandidateFacePhotoSelections,
+} from "./candidateFacePhotoSelectionDb"
+import {
+  listPendingServerReadyNearbyInterviews,
+  subscribeToNearbyInterviews,
+} from "./nearbyInterviewDb"
 
 export async function getPendingRecruitmentSync() {
   const [interviews, photos, archives, decisions] = await Promise.all([
-    getPendingInterviews().catch(() => []),
+    listPendingServerReadyNearbyInterviews().catch(() => []),
     getPendingCandidatePhotos().catch(() => []),
     listPendingNativePackages().catch(() => []),
     listCandidateDecisions().catch(() => []),
   ])
-  const interviewIds = new Set(archives
-    .filter((record) => record.kind === "interview" && !needsCandidateLink(record.lastError))
-    .map((record) => record.id))
+  const interviewIds = new Set<string>()
   for (const interview of interviews) {
-    if (interview.testOnly || needsCandidateLink(interview.lastError)) {
-      interviewIds.delete(interview.clientSubmissionId)
-    }
-    else interviewIds.add(interview.clientSubmissionId)
+    if (!interview.testOnly) interviewIds.add(interview.clientSubmissionId)
   }
   const photoIds = new Set(photos.map((upload) => upload.id))
   for (const record of archives) {
     if (record.kind === "candidate_photos") photoIds.add(record.id)
+  }
+  for (const selection of listPendingCandidateFacePhotoSelections()) {
+    photoIds.add(`face:${selection.candidateId}`)
   }
 
   return {
@@ -41,6 +46,8 @@ export function subscribeToPendingRecruitmentSync(listener: () => void) {
     subscribeToPendingCandidateNotes(listener),
     subscribeToPendingNativePackages(listener),
     subscribeToCandidateDecisions(listener),
+    subscribeToPendingCandidateFacePhotoSelections(listener),
+    subscribeToNearbyInterviews(listener),
   ]
   return () => subscriptions.forEach((unsubscribe) => unsubscribe())
 }

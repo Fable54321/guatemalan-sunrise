@@ -5,7 +5,6 @@ import { SignInRequired, signInForSync } from "../api/recruitmentSession"
 import { getPendingCandidatePhotos, subscribeToPendingCandidatePhotos } from "../offline/candidatePhotoDb"
 import { refreshCandidateRoster } from "../offline/candidateRosterCache"
 import { getCachedCandidateRoster } from "../offline/interviewDb"
-import { syncRecruitment } from "../offline/syncRecruitment"
 import CandidateFacePhoto from "./CandidateFacePhoto"
 import { getNearbyFacePhotoCandidateIds, subscribeToNearbyFacePhotos } from "../offline/nearbyPhotoDb"
 import { subscribeToCandidateFacePhotos } from "../offline/candidateFacePhotos"
@@ -136,7 +135,7 @@ export default function CandidatePicker({
         const photoCandidateIds = new Set<number>(nearbyIds)
         for (const upload of uploads) {
           if (upload.candidateId !== undefined) photoCandidateIds.add(upload.candidateId)
-          if (searchByNumber && upload.assignNumber && upload.candidateId !== undefined) {
+          if (upload.assignNumber && upload.candidateId !== undefined) {
             numbers.set(upload.candidateId, upload.candidateNumber)
           }
         }
@@ -155,7 +154,7 @@ export default function CandidatePicker({
       latestRead += 1
       unsubscribes.forEach((unsubscribe) => unsubscribe())
     }
-  }, [searchByNumber])
+  }, [])
 
   useEffect(() => {
     const refresh = () => void getLocalBlacklistedCandidateIds()
@@ -214,7 +213,6 @@ export default function CandidatePicker({
     setLoadError("")
     try {
       await signInForSync(username.trim(), password)
-      void syncRecruitment().catch(() => undefined)
       setCandidates(await refreshCandidateRoster())
       setNeedsSignIn(false)
       setShowSignIn(false)
@@ -228,11 +226,11 @@ export default function CandidatePicker({
 
   const availableCandidates = candidates.filter((candidate) => !blacklistedCandidateIds.has(candidate.id))
   const assignedNumbers = new Set(availableCandidates.map((candidate) => candidate.candidate_number))
-  const roster = searchByNumber ? availableCandidates.map((candidate) => {
+  const roster = availableCandidates.map((candidate) => {
     const number = pendingNumbers.get(candidate.id)
     if (candidate.candidate_number || !number || assignedNumbers.has(number)) return candidate
     return { ...candidate, candidate_number: number }
-  }) : availableCandidates
+  })
   const completedSectionsFor = (candidate: RosterCandidate) => new Set([
     ...(candidate.completed_section_codes ?? []),
     ...(localCompletedSections.get(candidate.id) ?? []),
@@ -274,7 +272,7 @@ export default function CandidatePicker({
 
   if (selectedName) {
     const selectedCandidate = roster.find((candidate) => candidate.id === selectedCandidateId)
-    const selectedNumber = searchByNumber ? selectedCandidate?.candidate_number : undefined
+    const selectedNumber = selectedCandidate?.candidate_number
     const selectedHasPhotos = Boolean(selectedCandidate?.first_photo_url)
       || (selectedCandidateId !== undefined && pendingPhotoCandidateIds.has(selectedCandidateId))
     const selectedCompletedSections = selectedCandidate

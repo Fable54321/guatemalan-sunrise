@@ -1,19 +1,55 @@
 import { useEffect, useState } from "react"
 import { Link, Outlet } from "react-router-dom"
 import { warmInterviewQuestionsCache } from "../../offline/interviewQuestionsCache"
+import { initializeNearbyPhotoSync } from "../../offline/nearbyPhotoSync"
+import { warmCompletedInterviewResultsCache } from "../../api/candidateInterviewResults"
 import { App as CapacitorApp } from "@capacitor/app"
 import { Capacitor, type PluginListenerHandle } from "@capacitor/core"
 import { Network } from "@capacitor/network"
 import { syncRecruitment } from "../../offline/syncRecruitment"
-import { initializeNearbyPhotoSync } from "../../offline/nearbyPhotoSync"
-import { warmCompletedInterviewResultsCache } from "../../api/candidateInterviewResults"
+import { subscribeToNearbyInterviews } from "../../offline/nearbyInterviewDb"
+import { subscribeToPendingRecruitmentSync } from "../../offline/pendingRecruitmentSync"
+import { tabletResetInProgress } from "../../offline/candidatePhotoPurgeState"
+
+let backgroundSyncTimer: ReturnType<typeof setTimeout> | undefined
+let backgroundSyncRunning = false
+let backgroundSyncNeedsFollowUp = false
+let backgroundSyncCanFollowUp = true
+
+async function runBackgroundSync(canFollowUp: boolean) {
+  if (backgroundSyncRunning || !navigator.onLine || tabletResetInProgress()) return
+  backgroundSyncRunning = true
+  backgroundSyncCanFollowUp = canFollowUp
+  backgroundSyncNeedsFollowUp = false
+  try {
+    void warmInterviewQuestionsCache()
+    await syncRecruitment().catch(() => undefined)
+    await warmCompletedInterviewResultsCache()
+  } finally {
+    const needsFollowUp = canFollowUp && backgroundSyncNeedsFollowUp
+    backgroundSyncRunning = false
+    backgroundSyncCanFollowUp = true
+    backgroundSyncNeedsFollowUp = false
+    if (needsFollowUp) {
+      backgroundSyncTimer = setTimeout(() => {
+        backgroundSyncTimer = undefined
+        void runBackgroundSync(false)
+      }, 500)
+    }
+  }
+}
 
 function syncInBackground() {
-  if (!navigator.onLine) return
-  void warmInterviewQuestionsCache()
-  void syncRecruitment()
-    .catch(() => undefined)
-    .then(() => warmCompletedInterviewResultsCache())
+  if (!navigator.onLine || tabletResetInProgress()) return
+  if (backgroundSyncRunning) {
+    if (backgroundSyncCanFollowUp) backgroundSyncNeedsFollowUp = true
+    return
+  }
+  if (backgroundSyncTimer) clearTimeout(backgroundSyncTimer)
+  backgroundSyncTimer = setTimeout(() => {
+    backgroundSyncTimer = undefined
+    void runBackgroundSync(true)
+  }, 250)
 }
 
 function App() {
@@ -22,8 +58,14 @@ function App() {
   useEffect(() => {
     syncInBackground()
     void initializeNearbyPhotoSync().catch(() => undefined)
+    const unsubscribeNearby = subscribeToNearbyInterviews(syncInBackground)
+    const unsubscribePending = subscribeToPendingRecruitmentSync(syncInBackground)
     window.addEventListener("online", syncInBackground)
-    return () => window.removeEventListener("online", syncInBackground)
+    return () => {
+      unsubscribeNearby()
+      unsubscribePending()
+      window.removeEventListener("online", syncInBackground)
+    }
   }, [])
 
   useEffect(() => {

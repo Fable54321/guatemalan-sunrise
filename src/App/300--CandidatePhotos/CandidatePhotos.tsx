@@ -1,23 +1,32 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { Capacitor } from "@capacitor/core"
 import { Camera, CameraDirection, CameraResultType, CameraSource } from "@capacitor/camera"
-import { getCandidatePhotos, setCandidateFacePhoto, type SavedCandidatePhoto } from "../../api/candidatePhotos"
+import { getCandidatePhotos, type SavedCandidatePhoto } from "../../api/candidatePhotos"
 import type { RosterCandidate } from "../../api/candidateRoster"
 import CandidatePicker from "../CandidatePicker"
 import { getPendingCandidatePhotos, queueCandidatePhotos, subscribeToPendingCandidatePhotos, type PendingCandidatePhotos } from "../../offline/candidatePhotoDb"
-import { getCachedCandidateRoster } from "../../offline/interviewDb"
+import { getCachedCandidateRoster, updateCachedCandidateNumber } from "../../offline/interviewDb"
 import { rememberCandidateFacePhoto } from "../../offline/candidateFacePhotos"
-import { syncRecruitment } from "../../offline/syncRecruitment"
+import { listPendingCandidateFacePhotoSelections, queueCandidateFacePhotoSelection } from "../../offline/candidateFacePhotoSelectionDb"
 import { archiveCandidatePhotos, listArchivedCandidatePhotoBatches } from "../../native/nativeArchive"
 import { rememberNearbyFacePhoto } from "../../offline/nearbyPhotoDb"
 import { pumpNearbyPhotos } from "../../offline/nearbyPhotoSync"
-import { purgeAllCandidatePhotos } from "../../offline/purgeCandidatePhotos"
+import { purgeAllTabletWork } from "../../offline/purgeCandidatePhotos"
 
 const PHOTO_LABELS = ["Photo de face", "Photo 2", "Photo 3", "Photo 4"]
 const platform = Capacitor.getPlatform()
 type ArchivedPhotoBatch = { id: string; urls: string[] }
-type SavedPhotoTile = { key: string; photo: string | Blob; serverPhotoId?: number }
+type SavedPhotoTile = {
+  key: string
+  photo: string | Blob
+  serverPhotoId?: number
+  pendingUploadId?: string
+  pendingPhotoIndex?: number
+}
+type DisplayPhotoTile =
+  | { kind: "saved"; key: string; photo: string | Blob; saved: SavedPhotoTile }
+  | { kind: "draft"; key: string; photo: Blob; slot: number }
 
 export default function CandidatePhotos() {
   const [selectedCandidate, setSelectedCandidate] = useState<RosterCandidate>()
@@ -35,40 +44,76 @@ export default function CandidatePhotos() {
   const [archives, setArchives] = useState<{ candidateId: number; batches: ArchivedPhotoBatch[] }>()
   const [saving, setSaving] = useState(false)
   const [online, setOnline] = useState(() => navigator.onLine)
-  const [draggedSlot, setDraggedSlot] = useState<number | null>(null)
-  const [dragOverSlot, setDragOverSlot] = useState<number | null>(null)
   const [purging, setPurging] = useState(false)
   const [settingFacePhotoId, setSettingFacePhotoId] = useState<number>()
+  const [draftFacePhoto, setDraftFacePhoto] = useState<Blob>()
+  const [localFacePhotoKey, setLocalFacePhotoKey] = useState<string>()
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const candidateNumberInputRef = useRef<HTMLInputElement>(null)
-  const pointerDragRef = useRef<{ from: number; to: number; pointerId: number } | null>(null)
   const secretTitleTapsRef = useRef<number[]>([])
   const candidateId = selectedCandidate?.id
   const knownServerPhotos = gallery?.candidateId === candidateId ? gallery?.photos ?? [] : []
-  const serverPhotos = online ? knownServerPhotos : []
+  const pendingFacePhotoId = candidateId === undefined
+    ? undefined
+    : listPendingCandidateFacePhotoSelections().find((selection) => selection.candidateId === candidateId)?.photoId
+  const pendingFacePhoto = knownServerPhotos.find((photo) => photo.id === pendingFacePhotoId)
+  const serverPhotos = pendingFacePhoto
+    ? [pendingFacePhoto, ...knownServerPhotos.filter((photo) => photo.id !== pendingFacePhoto.id)]
+    : knownServerPhotos
   const localBatches = archives?.candidateId === candidateId ? archives?.batches ?? [] : []
   const displayedBatches = new Set(serverPhotos.map((photo) => photo.client_submission_id))
   const savedPhotos: SavedPhotoTile[] = serverPhotos.map(({ id, url }) => ({ key: `server-${id}`, photo: url, serverPhotoId: id }))
   for (const batch of localBatches) {
     if (displayedBatches.has(batch.id)) continue
     displayedBatches.add(batch.id)
-    batch.urls.forEach((photo, index) => savedPhotos.push({ key: `${batch.id}-${index}`, photo }))
+    const pendingUpload = pendingUploads.find((upload) => upload.id === batch.id)
+    const batchPhotos: Array<string | Blob> = pendingUpload?.photos ?? batch.urls
+    batchPhotos.forEach((photo, index) => savedPhotos.push({
+      key: `${batch.id}-${index}`,
+      photo,
+      pendingUploadId: pendingUpload?.id,
+      pendingPhotoIndex: pendingUpload ? index : undefined,
+    }))
   }
   for (const upload of pendingUploads) {
     if (candidateId === undefined || upload.candidateId !== candidateId || displayedBatches.has(upload.id)) continue
-    upload.photos.forEach((photo, index) => savedPhotos.push({ key: `${upload.id}-${index}`, photo }))
+    upload.photos.forEach((photo, index) => savedPhotos.push({
+      key: `${upload.id}-${index}`,
+      photo,
+      pendingUploadId: upload.id,
+      pendingPhotoIndex: index,
+    }))
   }
   const hasServerPhotos = knownServerPhotos.length > 0 || Boolean(selectedCandidate?.first_photo_url)
   const hasSavedPhotos = savedPhotos.length > 0 || hasServerPhotos
   const loadingGallery = online && candidateId !== undefined && gallery?.candidateId !== candidateId
-  const visibleSavedPhotos = savedPhotos.slice(0, PHOTO_LABELS.length)
+  const selectedLocalFacePhoto = savedPhotos.find((photo) => photo.key === localFacePhotoKey)
+  const orderedSavedPhotos = selectedLocalFacePhoto
+    ? [selectedLocalFacePhoto, ...savedPhotos.filter((photo) => photo !== selectedLocalFacePhoto)]
+    : savedPhotos
+  const visibleSavedPhotos = orderedSavedPhotos.slice(0, PHOTO_LABELS.length)
   const savedPhotoCount = visibleSavedPhotos.length
   const draftPhotoCount = photoSlots.filter((photo, index) => index >= savedPhotoCount && photo !== null).length
   const photoCount = savedPhotoCount + draftPhotoCount
   const nextEmptySlot = PHOTO_LABELS.findIndex((_, index) => !visibleSavedPhotos[index] && !photoSlots[index])
   const photoLabels = PHOTO_LABELS
+  const draftTiles: DisplayPhotoTile[] = photoSlots.flatMap((photo, slot) => photo
+    ? [{ kind: "draft" as const, key: `draft-${slot}`, photo, slot }]
+    : [])
+  const savedTiles: DisplayPhotoTile[] = visibleSavedPhotos.map((saved) => ({
+    kind: "saved",
+    key: saved.key,
+    photo: saved.photo,
+    saved,
+  }))
+  const selectedDraftTile = draftFacePhoto
+    ? draftTiles.find((tile) => tile.photo === draftFacePhoto)
+    : undefined
+  const displayedPhotoTiles = selectedDraftTile
+    ? [selectedDraftTile, ...savedTiles, ...draftTiles.filter((tile) => tile !== selectedDraftTile)].slice(0, PHOTO_LABELS.length)
+    : [...savedTiles, ...draftTiles].slice(0, PHOTO_LABELS.length)
 
   const refreshPendingUploads = () => {
     void getPendingCandidatePhotos().then(setPendingUploads).catch(() => undefined)
@@ -152,6 +197,7 @@ export default function CandidatePhotos() {
   }
 
   const removePhoto = (slot: number) => {
+    if (photoSlots[slot] === draftFacePhoto) setDraftFacePhoto(undefined)
     setPhotoSlots((current) => {
       const photos = current.filter((photo, index): photo is Blob => index >= savedPhotoCount && index !== slot && photo !== null)
       return [
@@ -162,68 +208,21 @@ export default function CandidatePhotos() {
     })
   }
 
-  const reorderPhoto = (from: number, to: number) => {
-    if (from === to) return
+  const makeDraftPhotoFace = (slot: number) => {
+    const selectedPhoto = photoSlots[slot]
+    if (!selectedPhoto) return
+    setDraftFacePhoto(selectedPhoto)
     setPhotoSlots((current) => {
-      const photo = current[from]
+      const photo = current[slot]
       if (!photo) return current
-      const photos = current.filter((item, index): item is Blob => index >= savedPhotoCount && item !== null)
-      const fromOrder = photos.indexOf(photo)
-      const target = current[to]
-      const targetOrder = target ? photos.indexOf(target) : photos.length
-      if (fromOrder < 0 || targetOrder < 0) return current
-      photos.splice(fromOrder, 1)
-      photos.splice(Math.min(targetOrder, photos.length), 0, photo)
+      const photos = current.filter((item, index): item is Blob => index >= savedPhotoCount && item !== null && index !== slot)
+      photos.unshift(photo)
       return [
         ...Array<null>(savedPhotoCount).fill(null),
         ...photos,
         ...Array<null>(PHOTO_LABELS.length - savedPhotoCount - photos.length).fill(null),
       ]
     })
-  }
-
-  const movePhotoBy = (slot: number, offset: -1 | 1) => {
-    const occupiedSlots = photoSlots
-      .map((photo, index) => index >= savedPhotoCount && photo ? index : -1)
-      .filter((index) => index >= 0)
-    const position = occupiedSlots.indexOf(slot)
-    const target = occupiedSlots[position + offset]
-    if (target !== undefined) reorderPhoto(slot, target)
-  }
-
-  const resetDrag = () => {
-    pointerDragRef.current = null
-    setDraggedSlot(null)
-    setDragOverSlot(null)
-  }
-
-  const startPointerDrag = (event: ReactPointerEvent<HTMLButtonElement>, slot: number) => {
-    if (event.pointerType === "mouse") return
-    event.preventDefault()
-    event.currentTarget.setPointerCapture(event.pointerId)
-    pointerDragRef.current = { from: slot, to: slot, pointerId: event.pointerId }
-    setDraggedSlot(slot)
-    setDragOverSlot(slot)
-  }
-
-  const continuePointerDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    const drag = pointerDragRef.current
-    if (!drag || drag.pointerId !== event.pointerId) return
-    event.preventDefault()
-    const target = document.elementFromPoint(event.clientX, event.clientY)
-      ?.closest<HTMLElement>("[data-photo-slot]")
-    const slot = Number(target?.dataset.photoSlot)
-    if (Number.isInteger(slot) && slot >= 0 && slot < PHOTO_LABELS.length) {
-      drag.to = slot
-      setDragOverSlot(slot)
-    }
-  }
-
-  const finishPointerDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    const drag = pointerDragRef.current
-    if (!drag || drag.pointerId !== event.pointerId) return
-    reorderPhoto(drag.from, drag.to)
-    resetDrag()
   }
 
   const takePhoto = () => {
@@ -283,7 +282,7 @@ export default function CandidatePhotos() {
     setSettingFacePhotoId(photo.serverPhotoId)
     setMessage("")
     try {
-      await setCandidateFacePhoto(candidateId, photo.serverPhotoId)
+      queueCandidateFacePhotoSelection(candidateId, photo.serverPhotoId)
       setGallery((current) => {
         if (!current || current.candidateId !== candidateId) return current
         const selected = current.photos.find((item) => item.id === photo.serverPhotoId)
@@ -311,11 +310,44 @@ export default function CandidatePhotos() {
           })
           .catch(() => undefined)
       }
-      setMessage("La photo de face du candidat a été mise à jour.")
+      setMessage("La photo de face a été mise à jour sur cette tablette. Elle sera synchronisée automatiquement avec le serveur.")
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Impossible de modifier la photo de face.")
     } finally {
       setSettingFacePhotoId(undefined)
+    }
+  }
+
+  const makePendingPhotoFace = async (photo: SavedPhotoTile) => {
+    if (candidateId === undefined || !photo.pendingUploadId || photo.pendingPhotoIndex === undefined) return
+    const upload = pendingUploads.find((item) => item.id === photo.pendingUploadId)
+    const selectedPhoto = upload?.photos[photo.pendingPhotoIndex]
+    if (!upload || !selectedPhoto) return
+    setMessage("")
+    try {
+      const updatedUpload = {
+        ...upload,
+        photos: [selectedPhoto, ...upload.photos.filter((_, index) => index !== photo.pendingPhotoIndex)],
+        makePrimary: true,
+      }
+      await queueCandidatePhotos(updatedUpload)
+      await archiveCandidatePhotos(updatedUpload)
+      setLocalFacePhotoKey(`${upload.id}-0`)
+      const thumbnail = await rememberCandidateFacePhoto(candidateId, selectedPhoto).catch(() => null)
+      if (thumbnail) {
+        await rememberNearbyFacePhoto({
+          id: crypto.randomUUID(),
+          candidateId,
+          candidateNumber: candidateNumber.trim(),
+          candidateName: candidateName.trim(),
+          createdAt: new Date().toISOString(),
+          photo: thumbnail,
+        })
+        void pumpNearbyPhotos()
+      }
+      setMessage("La photo de face a été mise à jour sur cette tablette. Elle sera synchronisée automatiquement avec le serveur.")
+    } catch {
+      setMessage("Impossible de modifier la photo de face.")
     }
   }
 
@@ -328,7 +360,8 @@ export default function CandidatePhotos() {
     setArchives(undefined)
     setPhotoSlots(PHOTO_LABELS.map(() => null))
     setSettingFacePhotoId(undefined)
-    resetDrag()
+    setDraftFacePhoto(undefined)
+    setLocalFacePhotoKey(undefined)
   }
 
   const handleSecretPhotoReset = () => {
@@ -339,29 +372,26 @@ export default function CandidatePhotos() {
     if (taps.length < 6) return
     secretTitleTapsRef.current = []
 
-    const pin = window.prompt("Suppression d’urgence des photos et numéros de candidat\n\nEntrez le NIP pour continuer :")
+    const pin = window.prompt("Réinitialisation d’urgence de la tablette\n\nEntrez le NIP pour continuer :")
     if (pin === null) return
     if (pin.trim() !== "13415") {
-      setMessage("NIP invalide. Aucune photo n’a été supprimée.")
+      setMessage("NIP invalide. Aucune donnée n’a été supprimée.")
       return
     }
-    if (!window.confirm("Supprimer définitivement toutes les photos, tous les numéros de candidat et les notes liées à ces numéros, sur cette tablette et le serveur? Cette action est irréversible.")) return
+    if (!window.confirm("Effacer définitivement de cette tablette toutes les entrevues, photos, brouillons, résultats, décisions, notes et numéros attribués localement? Les noms des candidats seront conservés. Cette action est irréversible.")) return
 
     setPurging(true)
-    setMessage("Suppression complète des photos en cours…")
+    setMessage("Réinitialisation complète de la tablette en cours…")
     closeCamera()
-    void purgeAllCandidatePhotos(pin.trim()).then(({ serverDeleted, candidateNumbersCleared }) => {
+    void purgeAllTabletWork(pin.trim()).then(() => {
       clearCandidate()
       setPendingUploads([])
-      if (serverDeleted === null) {
-        setMessage("Toutes les photos et tous les numéros de candidat locaux ont été supprimés. Connectez la tablette à Internet et répétez l’opération pour nettoyer le serveur.")
-      } else {
-        setMessage(`Toutes les traces de photos ont été supprimées (${serverDeleted} fichier${serverDeleted === 1 ? "" : "s"} sur le serveur) et ${candidateNumbersCleared} numéro${candidateNumbersCleared === 1 ? "" : "s"} de candidat ont été effacés.`)
-      }
+      window.alert("Toutes les données de travail locales ont été effacées de cette tablette.")
+      window.location.replace("/")
     }).catch((error) => {
       clearCandidate()
       setPendingUploads([])
-      setMessage(`Les photos et numéros locaux ont été supprimés, mais le nettoyage du serveur a échoué : ${error instanceof Error ? error.message : "erreur inconnue"}`)
+      setMessage(`La réinitialisation locale n’a pas pu être terminée : ${error instanceof Error ? error.message : "erreur inconnue"}`)
     }).finally(() => setPurging(false))
   }
 
@@ -402,6 +432,7 @@ export default function CandidatePhotos() {
       candidateNumber: number,
       candidateName: name,
       photos: photoSlots.filter((photo): photo is Blob => photo !== null),
+      makePrimary: Boolean(draftFacePhoto),
     }
     setSaving(true)
     try {
@@ -421,8 +452,12 @@ export default function CandidatePhotos() {
 
       await archiveCandidatePhotos(upload)
       await queueCandidatePhotos({ ...upload, createdAt: new Date().toISOString() })
-      if (candidateId !== undefined && !hasSavedPhotos && facePhoto) {
-        const thumbnail = await rememberCandidateFacePhoto(candidateId, facePhoto).catch(() => null)
+      if (upload.assignNumber && candidateId !== undefined) {
+        await updateCachedCandidateNumber(candidateId, number)
+      }
+      const selectedFacePhoto = draftFacePhoto ?? (!hasSavedPhotos ? facePhoto : null)
+      if (candidateId !== undefined && selectedFacePhoto) {
+        const thumbnail = await rememberCandidateFacePhoto(candidateId, selectedFacePhoto).catch(() => null)
         if (thumbnail) {
           await rememberNearbyFacePhoto({
             id: upload.id,
@@ -446,7 +481,6 @@ export default function CandidatePhotos() {
     setMessage(upload.assignNumber
       ? "Numéro et photos enregistrés sur cet appareil. Ils seront synchronisés ensemble."
       : "Photos ajoutées sur cet appareil. Elles seront synchronisées dès que possible.")
-    if (navigator.onLine) void syncRecruitment().catch(() => undefined)
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
 
@@ -489,7 +523,8 @@ export default function CandidatePhotos() {
                     setGallery(undefined)
                     setArchives(undefined)
                     setPhotoSlots(PHOTO_LABELS.map(() => null))
-                    resetDrag()
+                    setDraftFacePhoto(undefined)
+                    setLocalFacePhotoKey(undefined)
                   }
                   setSelectedCandidate(candidate)
                   const pending = pendingUploads.find((upload) => upload.assignNumber && upload.candidateId === candidate.id)
@@ -558,124 +593,65 @@ export default function CandidatePhotos() {
             {online && gallery?.error && <p role="status" className="mb-4 text-sm text-[#64715f]">Impossible de charger les photos enregistrées sur le serveur.</p>}
             {!online && hasServerPhotos && savedPhotos.length === 0 && <p className="mb-4 text-sm text-[#64715f]">Les photos du serveur seront disponibles une fois en ligne.</p>}
 
-            {draftPhotoCount > 1 && (
-              <p className="mb-4 rounded-xl bg-[#edf3e7] px-4 py-3 text-sm font-bold text-[#486718]">
-                Faites glisser les photos pour les réorganiser. Sur tablette, utilisez « Glisser » ou les flèches.
-                {!hasSavedPhotos && " La première photo sera la photo de face du candidat."}
-              </p>
-            )}
-
             <div className="grid min-h-44 grid-cols-2 gap-3">
               {photoLabels.map((label, index) => {
-                const savedPhoto = visibleSavedPhotos[index]
-                const photo = savedPhoto?.photo ?? photoSlots[index]
+                const tile = displayedPhotoTiles[index]
+                const savedPhoto = tile?.kind === "saved" ? tile.saved : undefined
+                const draftSlot = tile?.kind === "draft" ? tile.slot : undefined
+                const photo = tile?.photo
                 const isPrimary = index === 0 && Boolean(photo)
                 return (
                   <div
-                    key={label}
-                    data-photo-slot={index}
-                    onDragOver={(event) => {
-                      if (draggedSlot === null || index < savedPhotoCount) return
-                      event.preventDefault()
-                      event.dataTransfer.dropEffect = "move"
-                      setDragOverSlot(index)
-                    }}
-                    onDrop={(event) => {
-                      if (index < savedPhotoCount) return
-                      event.preventDefault()
-                      const from = Number(event.dataTransfer.getData("text/photo-slot"))
-                      if (Number.isInteger(from)) reorderPhoto(from, index)
-                      resetDrag()
-                    }}
-                    className={`space-y-2 rounded-2xl p-2 transition ${
-                      dragOverSlot === index && draggedSlot !== index
-                        ? "bg-[#e1edcf] ring-2 ring-[#668f20]"
-                        : isPrimary && photo ? "bg-[#edf3e7] ring-2 ring-[#8baa5d]" : ""
-                    }`}
+                    key={tile?.key ?? label}
+                    className={`space-y-2 rounded-2xl p-2 transition ${isPrimary && photo ? "bg-[#edf3e7] ring-2 ring-[#8baa5d]" : ""}`}
                   >
                     <p className={`text-sm font-black ${isPrimary ? "text-[#486718]" : "text-[#64715f]"}`}>
                       {isPrimary ? "Photo de face du candidat" : label}
                     </p>
                     {photo ? (
                       <>
-                        <div
-                          draggable={!savedPhoto}
-                          onDragStart={(event) => {
-                            if (savedPhoto) {
-                              event.preventDefault()
-                              return
-                            }
-                            event.dataTransfer.effectAllowed = "move"
-                            event.dataTransfer.setData("text/photo-slot", String(index))
-                            setDraggedSlot(index)
-                            setDragOverSlot(index)
-                          }}
-                          onDragEnd={resetDrag}
-                          className={`${savedPhoto ? "" : "cursor-grab active:cursor-grabbing"} ${draggedSlot === index ? "opacity-60" : ""}`}
-                        >
+                        <div>
                           <PhotoPreview
                             photo={photo}
                             label={isPrimary ? "Photo de face du candidat" : label}
-                            onRemove={savedPhoto ? undefined : () => removePhoto(index)}
+                            onRemove={draftSlot === undefined ? undefined : () => removePhoto(draftSlot)}
                           />
                         </div>
-                        {index > 0 && savedPhoto?.serverPhotoId !== undefined && (
+                        {savedPhoto?.serverPhotoId !== undefined && (
                           <button
                             type="button"
-                            disabled={!online || settingFacePhotoId !== undefined}
+                            disabled={settingFacePhotoId !== undefined}
                             onClick={() => void makeSavedPhotoFace(savedPhoto)}
                             className="w-full rounded-xl bg-[#486718] px-3 py-3 text-sm font-black text-white disabled:cursor-wait disabled:opacity-50"
                           >
                             {settingFacePhotoId === savedPhoto.serverPhotoId ? "Mise à jour…" : "Utiliser comme photo de face"}
                           </button>
                         )}
-                        {!savedPhoto && !hasSavedPhotos && index > 0 && (
+                        {savedPhoto?.serverPhotoId === undefined && savedPhoto?.pendingUploadId && (
                           <button
                             type="button"
-                            onClick={() => reorderPhoto(index, 0)}
+                            onClick={() => void makePendingPhotoFace(savedPhoto)}
                             className="w-full rounded-xl bg-[#486718] px-3 py-3 text-sm font-black text-white"
                           >
                             Utiliser comme photo de face
                           </button>
                         )}
-                        {!savedPhoto && <div className="grid grid-cols-3 gap-2">
+                        {draftSlot !== undefined && (
                           <button
                             type="button"
-                            disabled={index === 0}
-                            onClick={() => movePhotoBy(index, -1)}
-                            aria-label={`Déplacer ${label} vers la gauche`}
-                            className="rounded-xl border border-[#cfdcc5] bg-white px-3 py-2 font-black disabled:opacity-35"
+                            onClick={() => makeDraftPhotoFace(draftSlot)}
+                            className="w-full rounded-xl bg-[#486718] px-3 py-3 text-sm font-black text-white"
                           >
-                            ←
+                            Utiliser comme photo de face
                           </button>
-                          <button
-                            type="button"
-                            onPointerDown={(event) => startPointerDrag(event, index)}
-                            onPointerMove={continuePointerDrag}
-                            onPointerUp={finishPointerDrag}
-                            onPointerCancel={resetDrag}
-                            aria-label={`Faire glisser ${label}`}
-                            className="touch-none rounded-xl border border-[#cfdcc5] bg-white px-2 py-2 text-xs font-black"
-                          >
-                            ☰ Glisser
-                          </button>
-                          <button
-                            type="button"
-                            disabled={index >= photoCount - 1}
-                            onClick={() => movePhotoBy(index, 1)}
-                            aria-label={`Déplacer ${label} vers la droite`}
-                            className="rounded-xl border border-[#cfdcc5] bg-white px-3 py-2 font-black disabled:opacity-35"
-                          >
-                            →
-                          </button>
-                        </div>}
+                        )}
                       </>
                     ) : (
                       <button
                         type="button"
                         aria-label={`Prendre la ${label.toLowerCase()}`}
                         disabled={capturing || saving || purging || loadingGallery}
-                        onClick={() => void openCamera(index)}
+                        onClick={() => void openCamera(nextEmptySlot)}
                         className={`grid min-h-44 w-full place-items-center rounded-2xl border-2 border-dashed text-4xl font-semibold transition hover:bg-[#edf3e7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#668f20] disabled:opacity-50 ${index === 0 && !hasSavedPhotos ? "border-[#9ab773] bg-[#edf3e7] text-[#486718]" : "border-[#d9e3d2] bg-[#f8faf6] text-[#64715f]"}`}
                       >
                         <span aria-hidden="true">+</span>

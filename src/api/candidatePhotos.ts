@@ -1,5 +1,6 @@
 import { recruitmentRequest } from "./recruitmentSession"
 import { ApiError } from "./candidateInterviews"
+import { candidateDataPurgeIsActive } from "../offline/candidatePhotoPurgeState"
 
 export type CandidatePhotoUpload = {
   id: string
@@ -8,6 +9,7 @@ export type CandidatePhotoUpload = {
   candidateNumber: string
   candidateName: string
   photos: Blob[]
+  makePrimary?: boolean
 }
 
 export type CandidateOption = {
@@ -26,6 +28,7 @@ export type SavedCandidatePhoto = {
 }
 
 export async function getCandidatePhotos(candidateId: number) {
+  if (candidateDataPurgeIsActive()) return []
   const response = await recruitmentRequest(`/candidate-interviews/roster/${candidateId}/photos`, {
     signal: AbortSignal.timeout(15000),
   })
@@ -82,14 +85,15 @@ export async function getCandidateOptions() {
       note?: string | null
     }>
   }
+  const hideServerWork = candidateDataPurgeIsActive()
   return payload.candidates.map((candidate) => ({
     candidateId: candidate.candidate_id,
-    candidateNumber: candidate.candidate_number,
+    candidateNumber: hideServerWork ? "" : candidate.candidate_number,
     candidateName: [candidate.first_name, candidate.last_name].filter(Boolean).join(" "),
-    firstPhotoUrl: candidate.first_photo_url || candidate.photo_url || undefined,
-    photoUrls: candidate.photo_urls || [],
-    note: candidate.note || "",
-  })).filter((candidate) => candidate.candidateName)
+    firstPhotoUrl: hideServerWork ? undefined : candidate.first_photo_url || candidate.photo_url || undefined,
+    photoUrls: hideServerWork ? [] : candidate.photo_urls || [],
+    note: hideServerWork ? "" : candidate.note || "",
+  })).filter((candidate) => candidate.candidateName && (!hideServerWork || candidate.candidateNumber))
 }
 
 export async function saveCandidateNote(candidateNumber: string, note: string) {
@@ -113,6 +117,7 @@ export async function uploadCandidatePhotos(upload: CandidatePhotoUpload) {
   if (upload.assignNumber) body.set("assign_candidate_number", "true")
   body.set("candidate_number", upload.candidateNumber)
   body.set("candidate_name", upload.candidateName)
+  if (upload.makePrimary) body.set("make_primary", "true")
   upload.photos.forEach((photo, index) => {
     body.append("photos", photo, `${upload.candidateNumber}-${index + 1}.jpg`)
   })
