@@ -8,6 +8,7 @@ import {
   startNearbySync,
   type NearbySyncStatus,
 } from "../../native/nearbySync"
+import { syncNearbyPhotosNow } from "../../offline/nearbyPhotoSync"
 
 function createGroupCode() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -25,6 +26,9 @@ export default function NearbyTabletStatus() {
   const [groupCode, setGroupCode] = useState("")
   const [saving, setSaving] = useState(false)
   const [setupError, setSetupError] = useState("")
+  const [syncing, setSyncing] = useState(false)
+  const [syncMessage, setSyncMessage] = useState("")
+  const [syncFailed, setSyncFailed] = useState(false)
 
   useEffect(() => {
     if (!isNearbySyncAvailable()) return
@@ -79,6 +83,43 @@ export default function NearbyTabletStatus() {
     }
   }
 
+  async function syncBluetoothContent() {
+    setSyncing(true)
+    setSyncMessage("")
+    setSyncFailed(false)
+    try {
+      const result = await syncNearbyPhotosNow()
+      setStatus(await getNearbySyncStatus())
+
+      if (result.error) {
+        setSyncFailed(true)
+        setSyncMessage("La synchronisation Bluetooth n’a pas pu être terminée. Réessayez.")
+      } else if (result.totalRecords === 0) {
+        setSyncMessage("Tout le contenu Bluetooth est déjà synchronisé.")
+      } else if (!result.pairingConfigured) {
+        setSyncFailed(true)
+        setSyncMessage("Configurez d’abord le groupe de tablettes pour synchroniser le contenu.")
+      } else if (!result.connected) {
+        setSyncFailed(true)
+        setSyncMessage("Aucune autre tablette n’est connectée. Le contenu reste prêt à être synchronisé.")
+      } else if (result.failedRecords > 0) {
+        setSyncFailed(true)
+        setSyncMessage(result.sentRecords > 0
+          ? `${result.sentRecords} élément${result.sentRecords > 1 ? "s" : ""} synchronisé${result.sentRecords > 1 ? "s" : ""}; ${result.failedRecords} à réessayer.`
+          : "Le contenu n’a pas pu être envoyé. Vérifiez la connexion Bluetooth et réessayez.")
+      } else if (result.sentRecords > 0) {
+        setSyncMessage(`${result.sentRecords} élément${result.sentRecords > 1 ? "s" : ""} synchronisé${result.sentRecords > 1 ? "s" : ""} avec succès.`)
+      } else {
+        setSyncMessage("Tout le contenu Bluetooth est déjà synchronisé.")
+      }
+    } catch {
+      setSyncFailed(true)
+      setSyncMessage("La synchronisation Bluetooth n’a pas pu démarrer. Réessayez.")
+    } finally {
+      setSyncing(false)
+    }
+  }
+
   const label = status.error
     ? "Partage entre tablettes indisponible"
     : !status.pairingConfigured
@@ -101,6 +142,25 @@ export default function NearbyTabletStatus() {
         }`} />
         <span>{label}</span>
       </div>
+
+      <button
+        type="button"
+        disabled={syncing}
+        onClick={() => void syncBluetoothContent()}
+        className="mt-5 w-full rounded-2xl bg-[#24351e] px-5 py-5 text-xl font-black text-white shadow-md transition hover:bg-[#354b2c] active:scale-[0.99] disabled:cursor-wait disabled:opacity-70"
+      >
+        {syncing ? "Synchronisation Bluetooth…" : "Synchroniser le contenu Bluetooth"}
+      </button>
+      {syncMessage && (
+        <p
+          role={syncFailed ? "alert" : "status"}
+          className={`mt-3 rounded-xl px-4 py-3 text-base font-bold ${
+            syncFailed ? "bg-[#fff1e8] text-[#8a321c]" : "bg-[#edf3e7] text-[#35482e]"
+          }`}
+        >
+          {syncMessage}
+        </p>
+      )}
 
       {!status.pairingConfigured && !showSetup && (
         <button type="button" onClick={() => setShowSetup(true)} className="mt-4 w-full rounded-2xl bg-[#5d861b] px-5 py-4 text-lg font-black text-white">

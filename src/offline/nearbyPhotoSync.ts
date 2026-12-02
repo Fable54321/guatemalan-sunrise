@@ -17,8 +17,18 @@ import { Directory, Filesystem } from "@capacitor/filesystem"
 let initialization: Promise<void> | null = null
 let connectionSignature = ""
 let sentInCurrentConnection = new Set<string>()
-let pumping: Promise<void> | null = null
+let pumping: Promise<NearbyPhotoSyncResult> | null = null
 let currentStatus: NearbySyncStatus | undefined
+
+export type NearbyPhotoSyncResult = {
+  pairingConfigured: boolean
+  connected: boolean
+  totalRecords: number
+  sentRecords: number
+  alreadySyncedRecords: number
+  failedRecords: number
+  error?: string
+}
 
 function blobToBase64(blob: Blob) {
   return new Promise<string>((resolve, reject) => {
@@ -80,28 +90,73 @@ async function receiveRecord(record: NearbyFacePhotoRecord) {
 export function pumpNearbyPhotos() {
   if (pumping) return pumping
   pumping = (async () => {
-    if (!currentStatus?.pairingConfigured || currentStatus.authenticatedCount < 1) return
     const records = await listNearbyFacePhotos()
+    const pairingConfigured = currentStatus?.pairingConfigured ?? false
+    const connected = (currentStatus?.authenticatedCount ?? 0) > 0
+    if (!pairingConfigured || !connected) {
+      return {
+        pairingConfigured,
+        connected,
+        totalRecords: records.length,
+        sentRecords: 0,
+        alreadySyncedRecords: records.filter((record) => sentInCurrentConnection.has(record.id)).length,
+        failedRecords: 0,
+      }
+    }
+
+    let sentRecords = 0
+    let failedRecords = 0
     for (const record of records) {
       if (sentInCurrentConnection.has(record.id)) continue
-      const wireRecord: NearbyFacePhotoRecord = {
-        schema: 1,
-        type: "candidate_face_photo",
-        id: record.id,
-        candidateId: record.candidateId,
-        candidateNumber: record.candidateNumber,
-        candidateName: record.candidateName,
-        createdAt: record.createdAt,
-        mimeType: record.photo.type || "image/jpeg",
-        photoBase64: await blobToBase64(record.photo),
+      try {
+        const wireRecord: NearbyFacePhotoRecord = {
+          schema: 1,
+          type: "candidate_face_photo",
+          id: record.id,
+          candidateId: record.candidateId,
+          candidateNumber: record.candidateNumber,
+          candidateName: record.candidateName,
+          createdAt: record.createdAt,
+          mimeType: record.photo.type || "image/jpeg",
+          photoBase64: await blobToBase64(record.photo),
+        }
+        const result = await broadcastNearbyRecord(wireRecord)
+        if (result.recipientCount > 0) {
+          sentInCurrentConnection.add(record.id)
+          sentRecords += 1
+        } else {
+          failedRecords += 1
+        }
+      } catch {
+        failedRecords += 1
       }
-      const result = await broadcastNearbyRecord(wireRecord)
-      if (result.recipientCount > 0) sentInCurrentConnection.add(record.id)
     }
-  })().catch(() => undefined).finally(() => {
+
+    return {
+      pairingConfigured,
+      connected,
+      totalRecords: records.length,
+      sentRecords,
+      alreadySyncedRecords: records.filter((record) => sentInCurrentConnection.has(record.id)).length,
+      failedRecords,
+    }
+  })().catch((error) => ({
+    pairingConfigured: currentStatus?.pairingConfigured ?? false,
+    connected: (currentStatus?.authenticatedCount ?? 0) > 0,
+    totalRecords: 0,
+    sentRecords: 0,
+    alreadySyncedRecords: 0,
+    failedRecords: 0,
+    error: error instanceof Error ? error.message : "Unable to synchronize nearby photos",
+  })).finally(() => {
     pumping = null
   })
   return pumping
+}
+
+export async function syncNearbyPhotosNow() {
+  updateConnection(await startNearbySync())
+  return pumpNearbyPhotos()
 }
 
 export function initializeNearbyPhotoSync() {
