@@ -298,6 +298,7 @@ export default function CandidatePhotos() {
           .then((response) => response.blob())
           .then(async (blob) => {
             const thumbnail = await rememberCandidateFacePhoto(candidateId, blob)
+            if (!thumbnail) return
             await rememberNearbyFacePhoto({
               id: crypto.randomUUID(),
               candidateId,
