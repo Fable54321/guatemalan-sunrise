@@ -11,6 +11,7 @@ import {
   listPendingServerReadyNearbyInterviews,
   markNearbyInterviewSubmissionServerSynced,
 } from "./nearbyInterviewDb"
+import { userFacingError } from "../utils/userFacingError"
 
 export type SyncResult = {
   synced: number
@@ -64,7 +65,7 @@ async function runSync(): Promise<SyncResult> {
         await updateNativePackageStatus(interview.clientSubmissionId, "pending")
         throw error
       }
-      const message = error instanceof Error ? error.message : "Synchronization failed."
+      const message = userFacingError(error, "La synchronisation de l’entrevue a échoué.")
       await updateNativePackageStatus(interview.clientSubmissionId, "failed", { error: message })
       if (localIds.has(interview.clientSubmissionId)) await markPendingInterviewAttempt(interview, message)
 

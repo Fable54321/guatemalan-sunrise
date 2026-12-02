@@ -11,6 +11,7 @@ import { warmInterviewQuestionsCache } from "../../offline/interviewQuestionsCac
 import { syncRecruitment } from "../../offline/syncRecruitment"
 
 import { readPendingCandidateNotes } from "../../offline/candidateNoteDb"
+import { userFacingError } from "../../utils/userFacingError"
 
 const statusLabels: Record<string, string> = {
   pending: "En attente",
@@ -87,7 +88,7 @@ export default function LocalArchives() {
       setMessage(hasPending ? "Des données restent en attente de synchronisation." : "Synchronisation terminée.")
     } catch (cause) {
       if (cause instanceof SignInRequired) setShowSignIn(true)
-      setError(cause instanceof Error ? cause.message : "La synchronisation n’a pas pu être terminée.")
+      setError(userFacingError(cause, "La synchronisation n’a pas pu être terminée.", { hideNetworkErrorWhenOffline: true }))
     } finally {
       if (signIn) setPassword("")
       setSyncing(false)
@@ -213,7 +214,11 @@ export default function LocalArchives() {
                   </span>
                 </div>
                 <p className="mt-3 text-xs text-[#7b8677]">{new Date(record.createdAt).toLocaleString("fr-CA")}</p>
-                {record.lastError && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">{record.lastError}</p>}
+                {record.lastError && userFacingError(record.lastError, "La synchronisation de cet élément a échoué.", { hideNetworkErrorWhenOffline: true }) && (
+                  <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">
+                    {userFacingError(record.lastError, "La synchronisation de cet élément a échoué.", { hideNetworkErrorWhenOffline: true })}
+                  </p>
+                )}
                 <p className="mt-3 break-all text-[11px] text-[#899184]">{record.id}</p>
               </article>
             )

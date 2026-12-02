@@ -11,6 +11,7 @@ import { cacheCompletedInterview } from "../../offline/interviewDb"
 import CandidateFacePhoto from "../CandidateFacePhoto"
 import { saveCandidateDecisionOffline } from "../../offline/candidateDecisions"
 import { subscribeToCandidateDecisions } from "../../offline/candidateDecisionDb"
+import { userFacingError } from "../../utils/userFacingError"
 
 function displayValue(value: unknown): string {
   if (value === true) return "Oui"
@@ -55,7 +56,7 @@ export default function InterviewResultDetail() {
       if (!active) return
       setError(cause instanceof SignInRequired
         ? "Connectez-vous au portail pour consulter cette entrevue."
-        : cause instanceof Error ? cause.message : "Impossible de charger cette entrevue.")
+        : userFacingError(cause, "Impossible de charger cette entrevue.", { hideNetworkErrorWhenOffline: true }))
     }).finally(() => {
       if (active) setLoading(false)
     })
@@ -109,7 +110,7 @@ export default function InterviewResultDetail() {
       }).catch(() => undefined)
       setDecisionMessage("Décision enregistrée sur cette tablette. Elle sera partagée par Bluetooth et synchronisée automatiquement avec le serveur.")
     } catch (cause) {
-      setDecisionError(cause instanceof Error ? cause.message : "Impossible d\u2019enregistrer la d\u00e9cision.")
+      setDecisionError(userFacingError(cause, "Impossible d’enregistrer la décision.", { hideNetworkErrorWhenOffline: true }))
     } finally {
       setSavingDecision(false)
     }

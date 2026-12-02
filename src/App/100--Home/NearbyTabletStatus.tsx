@@ -9,6 +9,7 @@ import {
   type NearbySyncStatus,
 } from "../../native/nearbySync"
 import { syncNearbyPhotosNow } from "../../offline/nearbyPhotoSync"
+import { userFacingError } from "../../utils/userFacingError"
 
 function createGroupCode() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -67,7 +68,7 @@ export default function NearbyTabletStatus() {
       setGroupCode("")
       setShowSetup(false)
     } catch (error) {
-      setSetupError(error instanceof Error ? error.message : "Impossible de configurer le groupe.")
+      setSetupError(userFacingError(error, "Impossible de configurer le groupe."))
     } finally {
       setSaving(false)
     }
@@ -130,7 +131,11 @@ export default function NearbyTabletStatus() {
 
   return (
     <section className="mt-4 w-full max-w-xl rounded-3xl border border-[#cfdcc5] bg-white p-5 text-[#35482e] shadow-sm" aria-label="Partage Bluetooth entre tablettes">
-      <div className="flex items-center gap-3 text-lg font-bold" role="status" title={status.error}>
+      <div
+        className="flex items-center gap-3 text-lg font-bold"
+        role="status"
+        title={status.error ? userFacingError(status.error, "Partage Bluetooth indisponible.") : undefined}
+      >
         <span className={`h-3 w-3 shrink-0 rounded-full ${
           status.error
             ? "bg-amber-500"

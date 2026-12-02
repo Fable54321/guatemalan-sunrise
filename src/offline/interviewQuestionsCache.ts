@@ -46,6 +46,18 @@ export function refreshInterviewQuestionsCache() {
   return activeRefresh
 }
 
+export async function getCurrentInterviewFormDefinition() {
+  if (navigator.onLine) {
+    try {
+      await refreshInterviewQuestionsCache()
+    } catch {
+      // A server or connection failure must not prevent an offline interview.
+    }
+  }
+
+  return getLocalInterviewFormDefinition()
+}
+
 export async function warmInterviewQuestionsCache() {
   if (!navigator.onLine) return
 

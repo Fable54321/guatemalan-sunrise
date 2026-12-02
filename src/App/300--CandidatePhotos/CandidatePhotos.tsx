@@ -13,6 +13,7 @@ import { archiveCandidatePhotos, listArchivedCandidatePhotoBatches } from "../..
 import { rememberNearbyFacePhoto } from "../../offline/nearbyPhotoDb"
 import { pumpNearbyPhotos } from "../../offline/nearbyPhotoSync"
 import { purgeAllTabletWork } from "../../offline/purgeCandidatePhotos"
+import { userFacingError } from "../../utils/userFacingError"
 
 const PHOTO_LABELS = ["Photo de face", "Photo 2", "Photo 3", "Photo 4"]
 const platform = Capacitor.getPlatform()
@@ -312,7 +313,7 @@ export default function CandidatePhotos() {
       }
       setMessage("La photo de face a été mise à jour sur cette tablette. Elle sera synchronisée automatiquement avec le serveur.")
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Impossible de modifier la photo de face.")
+      setMessage(userFacingError(error, "Impossible de modifier la photo de face."))
     } finally {
       setSettingFacePhotoId(undefined)
     }
@@ -391,7 +392,7 @@ export default function CandidatePhotos() {
     }).catch((error) => {
       clearCandidate()
       setPendingUploads([])
-      setMessage(`La réinitialisation locale n’a pas pu être terminée : ${error instanceof Error ? error.message : "erreur inconnue"}`)
+      setMessage(userFacingError(error, "La réinitialisation locale n’a pas pu être terminée."))
     }).finally(() => setPurging(false))
   }
 
@@ -506,11 +507,18 @@ export default function CandidatePhotos() {
         </header>
 
         {message && <p className="mb-5 rounded-xl border border-[#cbdcb9] bg-white px-4 py-3 font-semibold" role="status">{message}</p>}
-        {pendingUploads.filter((upload) => upload.lastError).map((upload) => (
-          <p key={upload.id} role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold">
-            {upload.candidateName} · Nº {upload.candidateNumber} · {upload.lastError}
-          </p>
-        ))}
+        {pendingUploads.filter((upload) => upload.lastError).map((upload) => {
+          const uploadError = userFacingError(
+            upload.lastError,
+            "La synchronisation des photos a échoué.",
+            { hideNetworkErrorWhenOffline: true },
+          )
+          return uploadError ? (
+            <p key={upload.id} role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold">
+              {upload.candidateName} · Nº {upload.candidateNumber} · {uploadError}
+            </p>
+          ) : null
+        })}
 
         <section className="rounded-3xl border border-[#dfe8d8] bg-white p-5 shadow-[0_18px_50px_rgba(43,70,28,0.08)] sm:p-8">
           <div className="grid gap-5 sm:grid-cols-2">

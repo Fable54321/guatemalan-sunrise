@@ -86,6 +86,7 @@ async function parseResponse<T>(response: Response): Promise<T> {
 
 export async function getInterviewQuestions() {
   const response = await recruitmentRequest("/candidate-interviews/questions", {
+    cache: "no-store",
     signal: AbortSignal.timeout(15000),
   })
 

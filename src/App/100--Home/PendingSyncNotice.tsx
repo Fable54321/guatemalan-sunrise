@@ -9,6 +9,7 @@ import {
   subscribeToSuccessfulRecruitmentSync,
   syncRecruitment,
 } from "../../offline/syncRecruitment"
+import { userFacingError } from "../../utils/userFacingError"
 
 function formatSyncTime(value: string) {
   const date = new Date(value)
@@ -64,7 +65,7 @@ export default function PendingSyncNotice() {
       setPending(await getPendingRecruitmentSync())
       setLastSuccessfulSync(getLastSuccessfulRecruitmentSync())
     } catch (error) {
-      setSyncError(error instanceof Error ? error.message : "La synchronisation n’a pas pu être terminée.")
+      setSyncError(userFacingError(error, "La synchronisation n’a pas pu être terminée.", { hideNetworkErrorWhenOffline: true }))
     } finally {
       setSyncing(false)
     }

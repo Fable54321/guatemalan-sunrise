@@ -8,6 +8,7 @@ import { getCachedCandidateRoster } from "../offline/interviewDb"
 import CandidateFacePhoto from "./CandidateFacePhoto"
 import { getNearbyFacePhotoCandidateIds, subscribeToNearbyFacePhotos } from "../offline/nearbyPhotoDb"
 import { subscribeToCandidateFacePhotos } from "../offline/candidateFacePhotos"
+import { userFacingError } from "../utils/userFacingError"
 import { getLocalBlacklistedCandidateIds, subscribeToCandidateDecisions } from "../offline/candidateDecisionDb"
 import { listNearbyInterviewMarkers, subscribeToNearbyInterviews } from "../offline/nearbyInterviewDb"
 
@@ -118,7 +119,7 @@ export default function CandidatePicker({
       } catch (error) {
         if (!active) return
         setNeedsSignIn(error instanceof SignInRequired)
-        setLoadError(error instanceof Error ? error.message : "Impossible de charger la liste des candidats.")
+        setLoadError(userFacingError(error, "Impossible de charger la liste des candidats.", { hideNetworkErrorWhenOffline: true }))
       }
     }
     void loadRoster()
@@ -217,7 +218,7 @@ export default function CandidatePicker({
       setNeedsSignIn(false)
       setShowSignIn(false)
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Impossible de charger la liste des candidats.")
+      setLoadError(userFacingError(error, "Impossible de charger la liste des candidats.", { hideNetworkErrorWhenOffline: true }))
     } finally {
       setPassword("")
       setSigningIn(false)

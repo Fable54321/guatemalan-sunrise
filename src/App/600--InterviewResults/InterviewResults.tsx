@@ -6,6 +6,7 @@ import { getCachedCandidateRoster } from "../../offline/interviewDb"
 import CandidateFacePhoto from "../CandidateFacePhoto"
 import { subscribeToNearbyInterviews } from "../../offline/nearbyInterviewDb"
 import { subscribeToCandidateDecisions } from "../../offline/candidateDecisionDb"
+import { userFacingError } from "../../utils/userFacingError"
 
 const normalize = (value: string) => value
   .normalize("NFD")
@@ -51,7 +52,7 @@ export default function InterviewResults() {
       if (!active) return
       setError(cause instanceof SignInRequired
         ? "Connectez-vous au portail pour consulter les résultats."
-        : cause instanceof Error ? cause.message : "Impossible de charger les résultats.")
+        : userFacingError(cause, "Impossible de charger les résultats.", { hideNetworkErrorWhenOffline: true }))
     }).finally(() => {
       if (active) setLoading(false)
     })

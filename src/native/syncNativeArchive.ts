@@ -5,6 +5,7 @@ import { SignInRequired } from "../api/recruitmentSession"
 import { rememberSyncedCandidateNumber } from "../offline/candidateRosterCache"
 import { photoPredatesLastPurge } from "../offline/candidatePhotoPurgeState"
 import { isNativeArchiveAvailable, listNativePackages, updateNativePackageStatus } from "./nativeArchive"
+import { userFacingError } from "../utils/userFacingError"
 
 type InterviewPayload = {
   clientSubmissionId: string
@@ -93,7 +94,7 @@ export async function syncNativeArchive(queuedIds: Set<string>) {
         throw error
       }
       await updateNativePackageStatus(record.id, "failed", {
-        error: error instanceof Error ? error.message : "Synchronization failed",
+        error: userFacingError(error, "La synchronisation de l’archive a échoué."),
       })
     }
   }

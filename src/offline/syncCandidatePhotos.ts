@@ -5,6 +5,7 @@ import { getPendingCandidatePhotos, queueCandidatePhotos, removePendingCandidate
 import { rememberSyncedCandidateNumber } from "./candidateRosterCache"
 import { updateNativePackageStatus } from "../native/nativeArchive"
 import { photoPredatesLastPurge } from "./candidatePhotoPurgeState"
+import { userFacingError } from "../utils/userFacingError"
 
 let activeSync: Promise<number> | null = null
 
@@ -32,7 +33,7 @@ export function syncCandidatePhotos() {
           await updateNativePackageStatus(upload.id, "pending")
           throw error
         }
-        const message = error instanceof Error ? error.message : "Échec de la synchronisation des photos."
+        const message = userFacingError(error, "Échec de la synchronisation des photos.")
         await updateNativePackageStatus(upload.id, "failed", { error: message })
         await queueCandidatePhotos({ ...upload, lastError: message })
         if (error instanceof ApiError && [400, 409, 422].includes(error.status)) continue

@@ -2,14 +2,13 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { InterviewSection } from "../../api/candidateInterviews";
 import {
-  getLocalInterviewFormDefinition,
-  refreshInterviewQuestionsCache,
+  getCurrentInterviewFormDefinition,
 } from "../../offline/interviewQuestionsCache";
 import PendingSyncNotice from "./PendingSyncNotice";
 import NearbyTabletStatus from "./NearbyTabletStatus";
 
 function activeSections(
-  definition: Awaited<ReturnType<typeof getLocalInterviewFormDefinition>>,
+  definition: Awaited<ReturnType<typeof getCurrentInterviewFormDefinition>>,
 ) {
   const sectionIdsWithFields = new Set([
     ...definition.questions.map((question) => question.section_id),
@@ -32,11 +31,7 @@ const Home = () => {
     let active = true;
 
     const loadSections = async () => {
-      const definition = navigator.onLine
-        ? await refreshInterviewQuestionsCache().catch(() =>
-            getLocalInterviewFormDefinition(),
-          )
-        : await getLocalInterviewFormDefinition();
+      const definition = await getCurrentInterviewFormDefinition();
       if (active) setSections(activeSections(definition));
     };
 

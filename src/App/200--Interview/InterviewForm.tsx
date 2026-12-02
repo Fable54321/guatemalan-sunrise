@@ -17,7 +17,7 @@ import {
   saveCustomPracticalTask,
 } from "../../offline/interviewDb"
 import { deleteInterviewDraft, findInterviewDraftForCandidate, flushInterviewDraft, hasInterviewDraftContent, loadInterviewDraft, scheduleInterviewDraftSave } from "../../offline/interviewDrafts"
-import { getLocalInterviewFormDefinition } from "../../offline/interviewQuestionsCache"
+import { getCurrentInterviewFormDefinition } from "../../offline/interviewQuestionsCache"
 import {
   archiveInterview,
   deleteNativeInterviewDraft,
@@ -389,7 +389,7 @@ function InterviewForm({
     let active = true
 
     void Promise.all([
-      getLocalInterviewFormDefinition(),
+      getCurrentInterviewFormDefinition(),
       resumeDraftId ? loadInterviewDraft(resumeDraftId) : Promise.resolve(null),
       getCustomPracticalTasks().catch(() => null),
     ])

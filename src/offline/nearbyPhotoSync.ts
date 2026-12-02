@@ -28,6 +28,7 @@ import {
 } from "./nearbyInterviewDb"
 import { photoPredatesLastPurge } from "./candidatePhotoPurgeState"
 import { listCandidateDecisions, rememberCandidateDecision, subscribeToCandidateDecisions } from "./candidateDecisionDb"
+import { userFacingError } from "../utils/userFacingError"
 
 let initialization: Promise<void> | null = null
 let connectionSignature = ""
@@ -307,7 +308,7 @@ export function pumpNearbyPhotos() {
     sentRecords: 0,
     alreadySyncedRecords: 0,
     failedRecords: 0,
-    error: error instanceof Error ? error.message : "Unable to synchronize nearby photos",
+    error: userFacingError(error, "Impossible de synchroniser le contenu Bluetooth."),
   })).finally(() => {
     pumping = null
     if (pumpAgain) {
