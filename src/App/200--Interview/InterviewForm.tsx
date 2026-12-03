@@ -34,9 +34,6 @@ const sectionLabels: Record<string, { title: string; eyebrow: string }> = {
   final_comments: { title: "Commentaires finaux", eyebrow: "Conclusion" },
 }
 
-const isEmpty = (value: AnswerValue | undefined) =>
-  value === undefined || (typeof value === "string" && value.trim() === "")
-
 const normalizeQuestionText = (text: string) =>
   text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase()
 
@@ -88,13 +85,11 @@ function QuestionField({
   question,
   value,
   error,
-  required = question.is_required,
   onChange,
 }: {
   question: InterviewQuestion
   value?: AnswerValue
   error?: string
-  required?: boolean
   onChange: (value: AnswerValue | undefined) => void
 }) {
   const inputId = `question-${question.id}`
@@ -113,9 +108,6 @@ function QuestionField({
         <label htmlFor={inputId} className="text-2xl font-semibold leading-9 text-[#24351e]">
           {question.question_text}
         </label>
-        {required && (
-          <span className="mt-0.5 text-xl font-bold text-[#d95726]" aria-label="requis">*</span>
-        )}
       </div>
 
       {question.answer_type === "boolean" && (
@@ -284,7 +276,6 @@ function CandidateInput({
   error,
   onChange,
   onBlur,
-  required = false,
   type = "text",
   autoComplete,
   placeholder,
@@ -297,7 +288,6 @@ function CandidateInput({
   error?: string
   onChange: (value: string) => void
   onBlur?: () => void
-  required?: boolean
   type?: "text" | "tel"
   autoComplete?: string
   placeholder?: string
@@ -307,7 +297,7 @@ function CandidateInput({
   return (
     <div>
       <label htmlFor={id} className="mb-2 block text-xl font-extrabold text-[#35482e]">
-        {label} {required && <span className="text-[#d95726]">*</span>}
+        {label}
       </label>
       <input
         id={id}
@@ -536,15 +526,7 @@ function InterviewForm({
 
   const candidateFieldErrors = () => {
     const errors: Record<string, string> = {}
-    if (!firstName.trim()) {
-      errors.first_name = "Entrez le prénom du candidat."
-    }
-    if (!lastName.trim()) {
-      errors.last_name = "Entrez le nom de famille du candidat."
-    }
-    if (!phoneNumber1.trim()) {
-      errors.phone_number_1 = "Entrez le numéro de téléphone principal."
-    } else if (!isValidGuatemalaPhone(phoneNumber1)) {
+    if (phoneNumber1.trim() && !isValidGuatemalaPhone(phoneNumber1)) {
       errors.phone_number_1 = "Entrez un numéro de téléphone valide."
     }
     if (phoneNumber2.trim() && !isValidGuatemalaPhone(phoneNumber2)) {
@@ -557,16 +539,6 @@ function InterviewForm({
   const validateInterview = () => {
     const errors = candidateFieldErrors()
     let firstInvalidStep = Object.keys(errors).length ? 0 : totalSteps
-
-    questions.forEach((question) => {
-      if (question.id === otherJobDependency?.detailId && !otherJobSelected) return
-      const isRequired = question.is_required
-        || question.id === otherJobDependency?.detailId
-      if (isRequired && isEmpty(answers[question.id])) {
-        errors[String(question.id)] = "Cette réponse est requise."
-        firstInvalidStep = Math.min(firstInvalidStep, sections.findIndex((section) => section.id === question.section_id) + 1)
-      }
-    })
 
     practicalTasks.forEach((task) => {
       const value = practicalTaskAnswers[task.id]
@@ -968,7 +940,6 @@ function InterviewForm({
                         value={firstName}
                         error={fieldErrors.first_name}
                         onChange={(value) => updateCandidateField("first_name", value, setFirstName)}
-                        required
                         autoComplete="given-name"
                         placeholder="Prénom du candidat"
                         maxLength={100}
@@ -979,7 +950,6 @@ function InterviewForm({
                         value={lastName}
                         error={fieldErrors.last_name}
                         onChange={(value) => updateCandidateField("last_name", value, setLastName)}
-                        required
                         autoComplete="family-name"
                         placeholder="Nom du candidat"
                         maxLength={100}
@@ -991,7 +961,6 @@ function InterviewForm({
                         error={fieldErrors.phone_number_1}
                         onChange={(value) => updateCandidateField("phone_number_1", value, setPhoneNumber1)}
                         onBlur={() => setPhoneNumber1((value) => formatGuatemalaPhone(value))}
-                        required
                         type="tel"
                         autoComplete="tel"
                         placeholder="Ex. +502 5555 1234"
@@ -1064,9 +1033,6 @@ function InterviewForm({
                     question={item.field}
                     value={answers[item.field.id]}
                     error={fieldErrors[String(item.field.id)]}
-                    required={item.field.is_required || (
-                      item.field.id === otherJobDependency?.detailId && otherJobSelected
-                    )}
                     onChange={(value) => updateAnswer(item.field.id, value)}
                   />
                 ) : (
