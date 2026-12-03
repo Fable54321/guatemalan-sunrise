@@ -1,5 +1,5 @@
 import { needsCandidateLink } from "../api/candidateInterviews"
-import type { RosterCandidate } from "../api/candidateRoster"
+import { candidateFirstName, candidateLastName, type RosterCandidate } from "../api/candidateRoster"
 import { updateArchivedInterviewCandidate, type NativePackageRecord } from "../native/nativeArchive"
 import { queueInterview, type PendingInterview } from "./interviewDb"
 
@@ -38,8 +38,8 @@ export async function repairInterviewCandidate(
   const candidate = {
     ...interview.candidate,
     candidateId: selection.id,
-    firstName: selection.name.trim(),
-    lastName: selection.surname.trim(),
+    firstName: candidateFirstName(selection),
+    lastName: candidateLastName(selection),
   }
 
   if (archive) await updateArchivedInterviewCandidate(archive, candidate)

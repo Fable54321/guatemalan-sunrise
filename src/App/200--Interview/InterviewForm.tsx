@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams } from "react-router-dom"
 import CandidatePicker from "../CandidatePicker"
-import type { RosterCandidate } from "../../api/candidateRoster"
+import { candidateFirstName, candidateLastName, type RosterCandidate } from "../../api/candidateRoster"
 import {
   createPracticalTask,
   type AnswerValue,
@@ -777,8 +777,8 @@ function InterviewForm({
 
     setCandidateId(candidate.id)
     setManualCandidateEntry(false)
-    setFirstName(candidate.name)
-    setLastName(candidate.surname)
+    setFirstName(candidateFirstName(candidate))
+    setLastName(candidateLastName(candidate))
     setPhoneNumber1(formatGuatemalaPhone(candidate.phone_number_1))
     setPhoneNumber2(formatGuatemalaPhone(candidate.phone_number_2))
     setFieldErrors({})

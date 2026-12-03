@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import type { RosterCandidate } from "../api/candidateRoster"
+import { candidateFullName, type RosterCandidate } from "../api/candidateRoster"
 import { SignInRequired, signInForSync } from "../api/recruitmentSession"
 import { getPendingCandidatePhotos, subscribeToPendingCandidatePhotos } from "../offline/candidatePhotoDb"
 import { refreshCandidateRoster } from "../offline/candidateRosterCache"
@@ -240,7 +240,7 @@ export default function CandidatePicker({
   const searchText = normalize(query).trim()
   const searchTerms = searchText.split(/\s+/).filter(Boolean)
   const matches = (searchTerms.length === 0 ? [...roster] : roster.filter((candidate) => {
-    const name = normalize(`${candidate.name} ${candidate.surname}`)
+    const name = normalize(candidateFullName(candidate))
     const number = searchByNumber ? normalize(candidate.candidate_number ?? "") : ""
     return searchTerms.every((term) => name.includes(term) || number.includes(term))
   })).sort((left, right) => {
@@ -255,7 +255,7 @@ export default function CandidatePicker({
     if (photoDifference !== 0) return photoDifference
     const numberDifference = Number(Boolean(right.candidate_number)) - Number(Boolean(left.candidate_number))
     if (numberDifference !== 0) return numberDifference
-    return `${left.name} ${left.surname}`.localeCompare(`${right.name} ${right.surname}`, "fr", { sensitivity: "base" })
+    return candidateFullName(left).localeCompare(candidateFullName(right), "fr", { sensitivity: "base" })
   })
   if (searchByNumber && searchText) {
     const exactMatch = matches.findIndex((candidate) => normalize(candidate.candidate_number ?? "") === searchText)
@@ -430,7 +430,7 @@ export default function CandidatePicker({
                         className="h-14 w-14 shrink-0 rounded-lg"
                       />
                     )}
-                    <span className="break-words">{candidate.name} {candidate.surname}</span>
+                    <span className="break-words">{candidateFullName(candidate)}</span>
                     {showInterviewProgress && (
                       <InterviewProgressBadges completed={completedSectionsFor(candidate)} />
                     )}

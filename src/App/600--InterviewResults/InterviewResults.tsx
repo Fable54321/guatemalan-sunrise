@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import { getCompletedInterviews, type CompletedInterviewSummary } from "../../api/candidateInterviewResults"
 import { SignInRequired } from "../../api/recruitmentSession"
 import { getCachedCandidateRoster } from "../../offline/interviewDb"
+import { candidateFullName } from "../../api/candidateRoster"
 import CandidateFacePhoto from "../CandidateFacePhoto"
 import { subscribeToNearbyInterviews } from "../../offline/nearbyInterviewDb"
 import { subscribeToCandidateDecisions } from "../../offline/candidateDecisionDb"
@@ -43,7 +44,7 @@ export default function InterviewResults() {
           ...interview,
           candidateNumber: interview.candidateNumber || candidate?.candidate_number || "",
           candidateName: interview.candidateName === "Candidat" && candidate
-            ? `${candidate.name} ${candidate.surname}`.trim()
+            ? candidateFullName(candidate)
             : interview.candidateName,
           photoUrl: interview.photoUrl || candidate?.first_photo_url || undefined,
         }

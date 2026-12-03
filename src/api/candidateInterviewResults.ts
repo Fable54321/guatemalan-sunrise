@@ -92,8 +92,8 @@ function summaryFrom(value: unknown): CompletedInterviewSummary | null {
   const id = firstString(interview.id, interview.interview_id, interview.client_submission_id)
   if (!id) return null
 
-  const firstName = firstString(interview.first_name, candidate.first_name, candidate.name)
-  const lastName = firstString(interview.last_name, candidate.last_name, candidate.surname)
+  const firstName = firstString(candidate.surname, interview.first_name, candidate.first_name)
+  const lastName = firstString(candidate.name, interview.last_name, candidate.last_name)
   const isBlacklisted = interview.is_blacklisted === true || candidate.is_blacklisted === true
   const isTaken = interview.is_taken ?? candidate.is_taken
   const rawNotTakenComment = interview.not_taken_comment ?? candidate.not_taken_comment
@@ -340,10 +340,14 @@ async function warmCompletedInterviewDetails(interviews: CompletedInterviewSumma
 export async function getCompletedInterviews() {
   const nearby = await listCompleteNearbyInterviews().catch(() => [])
   try {
-    return mergeLocalDecisions(mergeSummaries(await fetchCompletedInterviews(), nearby))
+    const interviews = await mergeLocalDecisions(mergeSummaries(await fetchCompletedInterviews(), nearby))
+    return interviews.filter((interview) => interview.decision !== "blacklisted")
   } catch (error) {
     const cached = await getCachedCompletedInterviewSummaries().catch(() => null)
-    if (cached !== null || nearby.length > 0) return mergeLocalDecisions(mergeSummaries(cached ?? [], nearby))
+    if (cached !== null || nearby.length > 0) {
+      const interviews = await mergeLocalDecisions(mergeSummaries(cached ?? [], nearby))
+      return interviews.filter((interview) => interview.decision !== "blacklisted")
+    }
     throw error
   }
 }

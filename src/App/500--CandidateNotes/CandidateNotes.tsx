@@ -6,6 +6,7 @@ import {
 } from "../../api/candidatePhotos"
 import { cacheCandidateNotes, migrateLegacyCandidateNotes, queueCandidateNote, readCandidateNotes, readPendingCandidateNotes } from "../../offline/candidateNoteDb"
 import { getPendingCandidatePhotos } from "../../offline/candidatePhotoDb"
+import { getLocalBlacklistedCandidateIds, subscribeToCandidateDecisions } from "../../offline/candidateDecisionDb"
 import CandidateFacePhoto from "../CandidateFacePhoto"
 
 const CANDIDATE_CACHE_KEY = "candidate-photo-options"
@@ -28,6 +29,7 @@ export default function CandidateNotesPage() {
   const [localPhotos, setLocalPhotos] = useState<LocalPhotoUrls>({})
   const [saveStatus, setSaveStatus] = useState<SaveStatus>({})
   const [search, setSearch] = useState("")
+  const [blacklistedCandidateIds, setBlacklistedCandidateIds] = useState<Set<number>>(() => new Set())
   const [loading, setLoading] = useState(() => navigator.onLine)
   const [online, setOnline] = useState(() => navigator.onLine)
 
@@ -87,14 +89,24 @@ export default function CandidateNotesPage() {
     }
   }, [])
 
+  useEffect(() => {
+    const refresh = () => void getLocalBlacklistedCandidateIds()
+      .then(setBlacklistedCandidateIds)
+      .catch(() => undefined)
+    refresh()
+    return subscribeToCandidateDecisions(refresh)
+  }, [])
+
   const visibleCandidates = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
-    if (!query) return candidates
-    return candidates.filter((candidate) =>
+    const available = candidates.filter((candidate) =>
+      candidate.candidateId === undefined || !blacklistedCandidateIds.has(candidate.candidateId))
+    if (!query) return available
+    return available.filter((candidate) =>
       candidate.candidateNumber.toLocaleLowerCase().includes(query)
       || candidate.candidateName.toLocaleLowerCase().includes(query),
     )
-  }, [candidates, search])
+  }, [blacklistedCandidateIds, candidates, search])
 
   const updateNote = (candidateNumber: string, note: string) => {
     setNotes((current) => {

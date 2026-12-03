@@ -3,7 +3,7 @@ import { Link } from "react-router-dom"
 import { Capacitor } from "@capacitor/core"
 import { Camera, CameraDirection, CameraResultType, CameraSource } from "@capacitor/camera"
 import { getCandidatePhotos, type SavedCandidatePhoto } from "../../api/candidatePhotos"
-import type { RosterCandidate } from "../../api/candidateRoster"
+import { candidateFullName, type RosterCandidate } from "../../api/candidateRoster"
 import CandidatePicker from "../CandidatePicker"
 import { getPendingCandidatePhotos, queueCandidatePhotos, subscribeToPendingCandidatePhotos, type PendingCandidatePhotos } from "../../offline/candidatePhotoDb"
 import { getCachedCandidateRoster, updateCachedCandidateNumber } from "../../offline/interviewDb"
@@ -441,7 +441,7 @@ export default function CandidatePhotos() {
       const assignedTo = roster?.find((candidate) => candidate.candidate_number === number)
       const otherAssignment = assignedTo && (candidateId !== undefined
         ? assignedTo.id !== candidateId
-        : `${assignedTo.name} ${assignedTo.surname}`.trim().toLocaleLowerCase() !== name.toLocaleLowerCase())
+        : candidateFullName(assignedTo).toLocaleLowerCase() !== name.toLocaleLowerCase())
       const otherPendingAssignment = candidateId !== undefined && pendingUploads.some((pending) =>
         pending.assignNumber && pending.candidateNumber === number
           && pending.candidateId !== undefined && pending.candidateId !== candidateId,
@@ -538,7 +538,7 @@ export default function CandidatePhotos() {
                   const pending = pendingUploads.find((upload) => upload.assignNumber && upload.candidateId === candidate.id)
                   setCandidateNumber(candidate.candidate_number ?? pending?.candidateNumber ?? "")
                   setCandidateNumberError("")
-                  setCandidateName(`${candidate.name.trim()} ${candidate.surname.trim()}`)
+                  setCandidateName(candidateFullName(candidate))
                 }}
                 onClear={clearCandidate}
               />

@@ -11,6 +11,17 @@ export type RosterCandidate = {
   phone_number_2: string | null
 }
 
+// This database follows the existing French convention used by the portal:
+// `surname` stores the prénom and `name` stores the nom de famille.
+export const candidateFirstName = (candidate: Pick<RosterCandidate, "surname">) =>
+  candidate.surname.trim()
+
+export const candidateLastName = (candidate: Pick<RosterCandidate, "name">) =>
+  candidate.name.trim()
+
+export const candidateFullName = (candidate: Pick<RosterCandidate, "name" | "surname">) =>
+  [candidateFirstName(candidate), candidateLastName(candidate)].filter(Boolean).join(" ")
+
 export async function getCandidateRoster() {
   const response = await recruitmentRequest("/candidate-interviews/roster?view=picker", {
     signal: AbortSignal.timeout(15000),
