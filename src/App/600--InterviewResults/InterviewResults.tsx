@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
-import { getCompletedInterviews, type CompletedInterviewSummary } from "../../api/candidateInterviewResults"
+import {
+  getCompletedInterview,
+  getCompletedInterviews,
+  overallInterviewScore,
+  type CompletedInterviewSummary,
+} from "../../api/candidateInterviewResults"
 import { SignInRequired } from "../../api/recruitmentSession"
 import { getCachedCandidateRoster } from "../../offline/interviewDb"
 import { candidateFullName } from "../../api/candidateRoster"
@@ -14,8 +19,12 @@ const normalize = (value: string) => value
   .replace(/\p{Diacritic}/gu, "")
   .toLocaleLowerCase()
 
+type ScoredInterviewSummary = CompletedInterviewSummary & {
+  overallScore?: number | null
+}
+
 export default function InterviewResults() {
-  const [interviews, setInterviews] = useState<CompletedInterviewSummary[]>([])
+  const [interviews, setInterviews] = useState<ScoredInterviewSummary[]>([])
   const [search, setSearch] = useState("")
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
@@ -38,7 +47,7 @@ export default function InterviewResults() {
     ]).then(([results, roster]) => {
       if (!active) return
       const rosterById = new Map(roster?.map((candidate) => [candidate.id, candidate]) ?? [])
-      setInterviews(results.map((interview) => {
+      const summaries = results.map((interview) => {
         const candidate = interview.candidateId === undefined ? undefined : rosterById.get(interview.candidateId)
         return {
           ...interview,
@@ -48,7 +57,19 @@ export default function InterviewResults() {
             : interview.candidateName,
           photoUrl: interview.photoUrl || candidate?.first_photo_url || undefined,
         }
-      }))
+      })
+      setInterviews(summaries)
+
+      for (const interview of summaries) {
+        void getCompletedInterview(interview.id)
+          .then((detail) => overallInterviewScore(detail.answers) ?? null)
+          .catch(() => null)
+          .then((overallScore) => {
+            if (!active) return
+            setInterviews((current) => current.map((item) =>
+              item.id === interview.id ? { ...item, overallScore } : item))
+          })
+      }
     }).catch((cause) => {
       if (!active) return
       setError(cause instanceof SignInRequired
@@ -63,11 +84,16 @@ export default function InterviewResults() {
 
   const visibleInterviews = useMemo(() => {
     const query = normalize(search).trim()
-    if (!query) return interviews
-    return interviews.filter((interview) =>
+    const matchingInterviews = query ? interviews.filter((interview) =>
       normalize(interview.candidateName).includes(query)
       || normalize(interview.candidateNumber).includes(query),
-    )
+    ) : interviews
+
+    return [...matchingInterviews].sort((left, right) => {
+      const scoreDifference = (right.overallScore ?? -1) - (left.overallScore ?? -1)
+      if (scoreDifference !== 0) return scoreDifference
+      return (right.completedAt ?? "").localeCompare(left.completedAt ?? "")
+    })
   }, [interviews, search])
 
   return (
@@ -78,6 +104,10 @@ export default function InterviewResults() {
           <p className="text-sm font-black uppercase tracking-[0.14em] text-[#668f20]">Entrevues terminées</p>
           <h1 className="mt-1 text-3xl font-black tracking-tight sm:text-5xl">Résultats des entrevues</h1>
           <p className="mt-2 font-semibold text-[#64715f]">Sélectionnez un candidat pour consulter ses réponses.</p>
+          <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-[#687565]">
+            <span aria-hidden="true" className="text-[#668f20]">↓</span>
+            Meilleures notes en premier
+          </p>
         </header>
 
         {!navigator.onLine && (
@@ -153,6 +183,19 @@ export default function InterviewResults() {
                     </p>
                   )}
                 </div>
+                {interview.overallScore !== undefined && (
+                  <div
+                    className="shrink-0 rounded-xl bg-[#eef6df] px-3 py-2 text-center text-[#416414]"
+                    aria-label={interview.overallScore === null
+                      ? "Note non disponible"
+                      : `Note de ${interview.overallScore} sur 100`}
+                  >
+                    <span className="block text-[0.65rem] font-black uppercase tracking-wide">Note</span>
+                    <span className="block text-lg font-black leading-tight">
+                      {interview.overallScore === null ? "—" : interview.overallScore}<span className="text-xs">/100</span>
+                    </span>
+                  </div>
+                )}
                 <span aria-hidden="true" className="text-2xl font-black text-[#668f20] transition group-hover:translate-x-1">→</span>
               </Link>
             ))}

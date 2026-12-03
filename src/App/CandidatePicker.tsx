@@ -330,6 +330,15 @@ export default function CandidatePicker({
   return (
     <div className="space-y-3">
       <label htmlFor={inputId} className="block text-xl font-bold">Rechercher un candidat</label>
+      <p className="flex items-start gap-2 rounded-lg bg-[#f3f6ef] px-3 py-2 text-sm font-medium leading-5 text-[#687565]">
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="mt-0.5 h-4 w-4 shrink-0 text-[#668f20]" fill="none" stroke="currentColor" strokeWidth="2">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5M12 8h.01" strokeLinecap="round" />
+        </svg>
+        <span>
+          Un numéro ou une photo manquants viennent probablement d’une synchronisation Bluetooth incomplète. Rapprochez les tablettes et laissez-les se synchroniser.
+        </span>
+      </p>
       <div
         ref={dropdownRef}
         className="relative"

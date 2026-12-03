@@ -244,12 +244,15 @@ export async function rememberLocalInterviewSection(interview: PendingInterview)
       ...orderedQuestionAnswers.map(([id, value]) => ({
         id: `${interview.clientSubmissionId}:question:${id}`,
         section: section.name,
+        sectionCode: section.code,
         question: questions.get(Number(id))?.question_text ?? `Question ${id}`,
+        answerType: questions.get(Number(id))?.answer_type,
         value,
       })),
       ...Object.entries(interview.practicalTaskAnswers ?? {}).map(([id, value]) => ({
         id: `${interview.clientSubmissionId}:task:${id}`,
         section: section.name,
+        sectionCode: section.code,
         question: tasks.get(id)?.description ?? "Exercice pratique",
         value,
       })),
@@ -276,7 +279,16 @@ function orderNearbySectionAnswers(
     const kindOrder = section.sectionCode === "practical_exercises"
       ? task ? 0 : 1
       : question ? 0 : 1
-    return { answer, index, displayOrder, kindOrder }
+    return {
+      answer: {
+        ...answer,
+        sectionCode: answer.sectionCode ?? section.sectionCode,
+        answerType: answer.answerType ?? question?.answer_type,
+      },
+      index,
+      displayOrder,
+      kindOrder,
+    }
   }).sort((left, right) =>
     left.displayOrder - right.displayOrder
       || left.kindOrder - right.kindOrder

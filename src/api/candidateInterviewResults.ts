@@ -1,4 +1,4 @@
-import type { InterviewFormDefinition } from "./candidateInterviews"
+import type { AnswerType, InterviewFormDefinition } from "./candidateInterviews"
 import { recruitmentRequest } from "./recruitmentSession"
 import {
   cacheCompletedInterview,
@@ -32,7 +32,9 @@ export type CompletedInterviewSummary = {
 export type InterviewResultAnswer = {
   id: string
   section: string
+  sectionCode?: string
   question: string
+  answerType?: AnswerType
   value: unknown
 }
 
@@ -60,6 +62,48 @@ const firstNumber = (...values: unknown[]) => {
     if (Number.isFinite(number)) return number
   }
   return undefined
+}
+
+const SCORE_SECTION_CODES = ["pascal", "giovanna", "walter"] as const
+
+function scoreSectionCode(answer: InterviewResultAnswer) {
+  const value = (answer.sectionCode || answer.section)
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .trim()
+    .toLocaleLowerCase()
+  return SCORE_SECTION_CODES.find((code) => value === code)
+}
+
+function ratingValue(value: unknown) {
+  const rating = typeof value === "number"
+    ? value
+    : typeof value === "string" && value.trim() ? Number(value) : NaN
+  return Number.isFinite(rating) && rating >= 1 && rating <= 5 ? rating : undefined
+}
+
+export function overallInterviewScore(answers: InterviewResultAnswer[]) {
+  const ratings = new Map<string, number>()
+
+  for (const code of SCORE_SECTION_CODES) {
+    const sectionAnswers = answers.filter((answer) => scoreSectionCode(answer) === code)
+    const typedRatings = sectionAnswers
+      .filter((answer) => answer.answerType === "rating")
+      .map((answer) => ratingValue(answer.value))
+      .filter((value): value is number => value !== undefined)
+    const fallbackRatings = sectionAnswers
+      .map((answer) => ratingValue(answer.value))
+      .filter((value): value is number => value !== undefined)
+    const sectionRatings = typedRatings.length > 0 ? typedRatings : fallbackRatings
+
+    // There must be exactly one evaluator rating per section. Multiple values are
+    // ambiguous for interviews created with an older question configuration.
+    if (sectionRatings.length !== 1) return undefined
+    ratings.set(code, sectionRatings[0])
+  }
+
+  const total = SCORE_SECTION_CODES.reduce((sum, code) => sum + (ratings.get(code) ?? 0), 0)
+  return Math.round((total / (SCORE_SECTION_CODES.length * 5)) * 100)
 }
 
 const frenchSectionNames: Record<string, string> = {
@@ -271,6 +315,7 @@ function normalizeAnswers(interview: JsonRecord, form: InterviewFormDefinition |
     return {
       id: firstString(answer.id, questionId, taskId, index),
       section: frenchSectionName(sectionCode, sectionName),
+      sectionCode: sectionCode || undefined,
       question: firstString(
         answer.question_text,
         answer.label,
@@ -280,6 +325,11 @@ function normalizeAnswers(interview: JsonRecord, form: InterviewFormDefinition |
         question?.question_text,
         task?.description,
       ) || fallbackLabel,
+      answerType: firstString(
+        answer.answer_type,
+        questionRecord.answer_type,
+        question?.answer_type,
+      ) as AnswerType || undefined,
       value: answerValue(answer),
     }
   })
@@ -351,23 +401,33 @@ async function mergeLocalDecisions<T extends CompletedInterviewSummary>(intervie
   })
 }
 
-const warmingDetails = new Set<string>()
+const detailRequests = new Map<string, Promise<CompletedInterviewDetail>>()
+
+function fetchCompletedInterviewOnce(id: string) {
+  const activeRequest = detailRequests.get(id)
+  if (activeRequest) return activeRequest
+
+  const request = fetchCompletedInterview(id)
+  detailRequests.set(id, request)
+  void request.then(
+    () => detailRequests.delete(id),
+    () => detailRequests.delete(id),
+  )
+  return request
+}
 
 async function warmCompletedInterviewDetails(interviews: CompletedInterviewSummary[]) {
   const queue = interviews
     .map((interview) => interview.id)
-    .filter((id) => !warmingDetails.has(id))
-  queue.forEach((id) => warmingDetails.add(id))
+    .filter((id) => !detailRequests.has(id))
   let cursor = 0
   const worker = async () => {
     while (cursor < queue.length) {
       const id = queue[cursor++]
       try {
-        if (!await getCachedCompletedInterview(id)) await fetchCompletedInterview(id)
+        if (!await getCachedCompletedInterview(id)) await fetchCompletedInterviewOnce(id)
       } catch {
         // A missing detail can be retried the next time results are refreshed.
-      } finally {
-        warmingDetails.delete(id)
       }
     }
   }
@@ -391,7 +451,7 @@ export async function getCompletedInterviews() {
 
 export async function getCompletedInterview(id: string): Promise<CompletedInterviewDetail> {
   try {
-    return (await mergeLocalDecisions([await fetchCompletedInterview(id)]))[0]
+    return (await mergeLocalDecisions([await fetchCompletedInterviewOnce(id)]))[0]
   } catch (error) {
     const cached = await getCachedCompletedInterview(id).catch(() => null)
     if ((cached?.sectionCodes?.length ?? 0) >= 3) {
