@@ -217,6 +217,13 @@ export async function rememberLocalInterviewSection(interview: PendingInterview)
     ...(interview.customPracticalTasks ?? []),
   ].map((task) => [String(task.id), task]))
   const candidate = roster?.find((item) => item.id === interview.candidate.candidateId)
+  const orderedQuestionAnswers = Object.entries(interview.answers)
+    .sort(([leftId], [rightId]) => {
+      const left = questions.get(Number(leftId))
+      const right = questions.get(Number(rightId))
+      return (left?.display_order ?? Number.MAX_SAFE_INTEGER) - (right?.display_order ?? Number.MAX_SAFE_INTEGER)
+        || Number(leftId) - Number(rightId)
+    })
   return rememberNearbyInterviewSection({
     submissionId: interview.clientSubmissionId,
     candidateId: interview.candidate.candidateId,
@@ -234,7 +241,7 @@ export async function rememberLocalInterviewSection(interview: PendingInterview)
       testOnly: interview.testOnly,
     },
     answers: [
-      ...Object.entries(interview.answers).map(([id, value]) => ({
+      ...orderedQuestionAnswers.map(([id, value]) => ({
         id: `${interview.clientSubmissionId}:question:${id}`,
         section: section.name,
         question: questions.get(Number(id))?.question_text ?? `Question ${id}`,
@@ -250,10 +257,38 @@ export async function rememberLocalInterviewSection(interview: PendingInterview)
   })
 }
 
+function orderNearbySectionAnswers(
+  section: NearbyInterviewSection,
+  form: Awaited<ReturnType<typeof getLocalInterviewFormDefinition>>,
+) {
+  const questions = new Map(form.questions.map((question) => [question.id, question]))
+  const tasks = new Map([
+    ...form.practical_tasks,
+    ...(section.serverSubmission?.customPracticalTasks ?? []),
+  ].map((task) => [String(task.id), task]))
+
+  return section.answers.map((answer, index) => {
+    const questionId = /:question:(\d+)$/.exec(answer.id)?.[1]
+    const taskId = /:task:([^:]+)$/.exec(answer.id)?.[1]
+    const question = questionId ? questions.get(Number(questionId)) : undefined
+    const task = taskId ? tasks.get(taskId) : undefined
+    const displayOrder = question?.display_order ?? task?.display_order ?? Number.MAX_SAFE_INTEGER
+    const kindOrder = section.sectionCode === "practical_exercises"
+      ? task ? 0 : 1
+      : question ? 0 : 1
+    return { answer, index, displayOrder, kindOrder }
+  }).sort((left, right) =>
+    left.displayOrder - right.displayOrder
+      || left.kindOrder - right.kindOrder
+      || left.index - right.index)
+    .map(({ answer }) => answer)
+}
+
 export async function listCompleteNearbyInterviews() {
-  const [requiredSections, sections] = await Promise.all([
+  const [requiredSections, sections, form] = await Promise.all([
     getRequiredInterviewSections(),
     listNearbyInterviewSections(),
+    getLocalInterviewFormDefinition(),
   ])
   const requiredCodes = requiredSections.map((section) => section.code)
   const grouped = new Map<number, NearbyInterviewSection[]>()
@@ -282,7 +317,7 @@ export async function listCompleteNearbyInterviews() {
       notTakenComment: "",
       sectionCodes: requiredCodes,
       generalInformationComment: comments.join("\n\n"),
-      answers: ordered.flatMap((section) => section.answers),
+      answers: ordered.flatMap((section) => orderNearbySectionAnswers(section, form)),
     })
   }
   return complete.sort((left, right) => (right.completedAt ?? "").localeCompare(left.completedAt ?? ""))

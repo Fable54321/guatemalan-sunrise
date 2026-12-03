@@ -36,6 +36,7 @@ export default function CandidatePhotos() {
   const [candidateName, setCandidateName] = useState("")
   const [photoSlots, setPhotoSlots] = useState<(Blob | null)[]>(() => PHOTO_LABELS.map(() => null))
   const [cameraSlot, setCameraSlot] = useState<number | null>(null)
+  const [capturedPhoto, setCapturedPhoto] = useState<{ slot: number; photo: Blob }>()
   const [capturing, setCapturing] = useState(false)
   const [cameraReady, setCameraReady] = useState(false)
   const [cameraError, setCameraError] = useState("")
@@ -189,8 +190,15 @@ export default function CandidatePhotos() {
   const closeCamera = () => {
     streamRef.current?.getTracks().forEach((track) => track.stop())
     setCameraSlot(null)
+    setCapturedPhoto(undefined)
     setCameraError("")
     setCameraReady(false)
+  }
+
+  const acceptCapturedPhoto = () => {
+    if (!capturedPhoto) return
+    setPhoto(capturedPhoto.slot, capturedPhoto.photo)
+    closeCamera()
   }
 
   const setPhoto = (slot: number, photo: Blob | null) => {
@@ -234,16 +242,17 @@ export default function CandidatePhotos() {
     canvas.height = video.videoHeight
     canvas.getContext("2d")?.drawImage(video, 0, 0)
     canvas.toBlob((blob) => {
-      if (!blob) return
-      setPhoto(cameraSlot, blob)
-      closeCamera()
+      if (blob) setCapturedPhoto({ slot: cameraSlot, photo: blob })
     }, "image/jpeg", 0.88)
   }
 
   const addFiles = (files: FileList | null) => {
     const photo = files?.[0]
     const slot = cameraSlot ?? nextEmptySlot
-    if (photo?.type.startsWith("image/") && slot >= 0) setPhoto(slot, photo)
+    if (photo?.type.startsWith("image/") && slot >= 0) {
+      if (cameraSlot === null) setPhoto(slot, photo)
+      else setCapturedPhoto({ slot, photo })
+    }
     if (fileInputRef.current) fileInputRef.current.value = ""
   }
 
@@ -251,6 +260,8 @@ export default function CandidatePhotos() {
     if (slot < 0 || capturing || saving || purging || loadingGallery) return
     // On Android the system camera intent ignores CameraDirection.Rear.
     if (platform !== "ios") {
+      setCapturedPhoto(undefined)
+      setCameraReady(false)
       setCameraSlot(slot)
       return
     }
@@ -365,9 +376,9 @@ export default function CandidatePhotos() {
     setLocalFacePhotoKey(undefined)
   }
 
-  const handleSecretPhotoReset = () => {
+  const handleSecretPhotoReset = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (purging) return
-    const now = Date.now()
+    const now = event.timeStamp
     const taps = [...secretTitleTapsRef.current.filter((time) => now - time <= 2500), now]
     secretTitleTapsRef.current = taps
     if (taps.length < 6) return
@@ -659,7 +670,7 @@ export default function CandidatePhotos() {
                         type="button"
                         aria-label={`Prendre la ${label.toLowerCase()}`}
                         disabled={capturing || saving || purging || loadingGallery}
-                        onClick={() => void openCamera(nextEmptySlot)}
+                        onClick={() => void openCamera(index)}
                         className={`grid min-h-44 w-full place-items-center rounded-2xl border-2 border-dashed text-4xl font-semibold transition hover:bg-[#edf3e7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#668f20] disabled:opacity-50 ${index === 0 && !hasSavedPhotos ? "border-[#9ab773] bg-[#edf3e7] text-[#486718]" : "border-[#d9e3d2] bg-[#f8faf6] text-[#64715f]"}`}
                       >
                         <span aria-hidden="true">+</span>
@@ -694,10 +705,24 @@ export default function CandidatePhotos() {
           </div>
           <div className="relative min-h-0 flex-1 overflow-hidden bg-[#101010]">
             <video ref={videoRef} autoPlay playsInline muted onPlaying={() => setCameraReady(true)} className="h-full w-full object-contain" />
-            {cameraError && <div className="absolute inset-0 grid place-items-center p-8 text-center text-lg font-bold">{cameraError}</div>}
+            {capturedPhoto && (
+              <div className="absolute inset-0 bg-[#101010]">
+                <CameraReview photo={capturedPhoto.photo} label={`Aperçu de la ${photoLabels[capturedPhoto.slot].toLowerCase()}`} />
+              </div>
+            )}
+            {cameraError && !capturedPhoto && <div className="absolute inset-0 grid place-items-center p-8 text-center text-lg font-bold">{cameraError}</div>}
           </div>
           <div className="flex items-center justify-center gap-6 px-5 py-5 sm:py-7">
-            {cameraError ? (
+            {capturedPhoto ? (
+              <>
+                <button type="button" onClick={() => setCapturedPhoto(undefined)} className="rounded-2xl bg-white/15 px-6 py-4 text-lg font-black text-white">
+                  Reprendre
+                </button>
+                <button type="button" onClick={acceptCapturedPhoto} className="rounded-2xl bg-white px-6 py-4 text-lg font-black text-black">
+                  Utiliser cette photo
+                </button>
+              </>
+            ) : cameraError ? (
               <button type="button" onClick={() => fileInputRef.current?.click()} className="rounded-2xl bg-white px-7 py-4 text-lg font-black text-black">
                 {platform === "android" ? "Choisir une photo" : "Ouvrir la caméra"}
               </button>
@@ -708,9 +733,15 @@ export default function CandidatePhotos() {
         </div>
       )}
 
-      <input ref={fileInputRef} type="file" accept="image/*" capture={platform === "android" ? undefined : "environment"} className="hidden" onChange={(event) => { addFiles(event.target.files); closeCamera() }} />
+      <input ref={fileInputRef} type="file" accept="image/*" capture={platform === "android" ? undefined : "environment"} className="hidden" onChange={(event) => addFiles(event.target.files)} />
     </main>
   )
+}
+
+function CameraReview({ photo, label }: { photo: Blob; label: string }) {
+  const url = useMemo(() => URL.createObjectURL(photo), [photo])
+  useEffect(() => () => URL.revokeObjectURL(url), [url])
+  return <img src={url} alt={label} className="h-full w-full object-contain" />
 }
 
 function PhotoPreview({ photo, label, onRemove }: { photo: Blob | string; label: string; onRemove?: () => void }) {

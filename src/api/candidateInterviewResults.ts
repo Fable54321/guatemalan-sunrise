@@ -200,8 +200,45 @@ function normalizeAnswers(interview: JsonRecord, form: InterviewFormDefinition |
   const questions = new Map(form?.questions.map((question) => [question.id, question]) ?? [])
   const sections = new Map(form?.sections.map((section) => [section.id, section.name]) ?? [])
   const practicalTasks = new Map(form?.practical_tasks.map((task) => [String(task.id), task]) ?? [])
+  const sectionOrderById = new Map(form?.sections.map((section) => [section.id, section.display_order]) ?? [])
+  const sectionOrderByCode = new Map(form?.sections.map((section) => [section.code, section.display_order]) ?? [])
 
-  return answerRows(interview).map((value, index): InterviewResultAnswer => {
+  const orderedRows = answerRows(interview).map((value, index) => {
+    const answer = asRecord(value)
+    const questionRecord = asRecord(answer.question)
+    const taskRecord = asRecord(answer.practical_task)
+    const questionId = firstNumber(answer.question_id, questionRecord.id)
+    const taskId = firstString(answer.practical_task_id, taskRecord.id)
+    const question = questionId === undefined ? undefined : questions.get(questionId)
+    const task = taskId ? practicalTasks.get(taskId) : undefined
+    const sectionRecord = asRecord(answer.section ?? questionRecord.section ?? taskRecord.section)
+    const sectionId = firstNumber(answer.section_id, questionRecord.section_id, taskRecord.section_id, question?.section_id, task?.section_id)
+    const sectionCode = firstString(
+      answer.section_code,
+      sectionRecord.code,
+      questionRecord.section_code,
+      taskRecord.section_code,
+      question?.section_code,
+      task?.section_code,
+    )
+    const sectionOrder = (sectionId === undefined ? undefined : sectionOrderById.get(sectionId))
+      ?? sectionOrderByCode.get(sectionCode)
+      ?? Number.MAX_SAFE_INTEGER
+    const displayOrder = question?.display_order
+      ?? task?.display_order
+      ?? firstNumber(answer.display_order, questionRecord.display_order, taskRecord.display_order)
+      ?? Number.MAX_SAFE_INTEGER
+    const kindOrder = sectionCode === "practical_exercises"
+      ? task ? 0 : 1
+      : question ? 0 : 1
+    return { value, index, sectionOrder, displayOrder, kindOrder }
+  }).sort((left, right) =>
+    left.sectionOrder - right.sectionOrder
+      || left.displayOrder - right.displayOrder
+      || left.kindOrder - right.kindOrder
+      || left.index - right.index)
+
+  return orderedRows.map(({ value, index }): InterviewResultAnswer => {
     const answer = asRecord(value)
     const questionRecord = asRecord(answer.question)
     const taskRecord = asRecord(answer.practical_task)
