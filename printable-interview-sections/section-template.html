@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Section d’entrevue</title>
+  <style>
+    :root {
+      --ink: #20301c;
+      --muted: #64705f;
+      --green: #4f7818;
+      --green-dark: #36550e;
+      --green-soft: #edf4e5;
+      --line: #cbd8c2;
+      --paper: #ffffff;
+    }
+
+    * { box-sizing: border-box; }
+
+    @page {
+      size: Letter portrait;
+      margin: 12mm;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #eef2ea;
+      color: var(--ink);
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 10pt;
+      line-height: 1.35;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    #document { width: 100%; }
+
+    .sheet {
+      position: relative;
+      width: 100%;
+      min-height: 251mm;
+      padding-bottom: 12mm;
+      background: var(--paper);
+      break-after: page;
+      page-break-after: always;
+    }
+
+    .sheet:last-child {
+      break-after: auto;
+      page-break-after: auto;
+    }
+
+    .topbar {
+      display: grid;
+      grid-template-columns: 12mm 1fr auto;
+      align-items: center;
+      gap: 4mm;
+      padding-bottom: 4mm;
+      border-bottom: 2px solid var(--green);
+    }
+
+    .mark {
+      display: grid;
+      width: 11mm;
+      height: 11mm;
+      place-items: center;
+      border-radius: 3mm;
+      background: var(--green);
+      color: white;
+      font-size: 16pt;
+      font-weight: 800;
+    }
+
+    .brand {
+      margin: 0 0 0.5mm;
+      color: var(--green-dark);
+      font-size: 8.5pt;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 19pt;
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+    }
+
+    .page-label {
+      align-self: end;
+      padding-bottom: 0.5mm;
+      color: var(--muted);
+      font-size: 8.5pt;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .identity {
+      display: grid;
+      grid-template-columns: 1.8fr 0.55fr 0.8fr;
+      gap: 3mm;
+      margin: 4mm 0 3mm;
+    }
+
+    .field {
+      min-height: 13mm;
+      padding: 2.2mm 3mm 1.8mm;
+      border: 1px solid var(--line);
+      border-radius: 2mm;
+      background: #fbfcfa;
+    }
+
+    .field-label {
+      display: block;
+      margin-bottom: 3.5mm;
+      color: var(--muted);
+      font-size: 7.5pt;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .field-line { border-bottom: 1px solid #829078; }
+
+    .instructions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4mm;
+      margin-bottom: 3mm;
+      color: var(--muted);
+      font-size: 8.5pt;
+    }
+
+    .scale-key {
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .questions {
+      display: grid;
+      gap: 3mm;
+    }
+
+    .question {
+      break-inside: avoid;
+      page-break-inside: avoid;
+      padding: 3mm 3.5mm;
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--green);
+      border-radius: 2.2mm;
+      background: white;
+    }
+
+    .question-heading {
+      display: grid;
+      grid-template-columns: 7mm 1fr auto;
+      align-items: start;
+      gap: 2.5mm;
+    }
+
+    .question-heading.no-rating {
+      grid-template-columns: 7mm 1fr;
+    }
+
+    .number {
+      display: grid;
+      width: 6mm;
+      height: 6mm;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--green-soft);
+      color: var(--green-dark);
+      font-size: 8pt;
+      font-weight: 800;
+    }
+
+    .question-text {
+      padding-top: 0.15mm;
+      font-size: 10.4pt;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .required { color: #a53e2f; }
+
+    .rating {
+      display: flex;
+      gap: 1.5mm;
+      padding-left: 2mm;
+    }
+
+    .score {
+      display: grid;
+      width: 7.2mm;
+      height: 7.2mm;
+      place-items: center;
+      border: 1.4px solid #708365;
+      border-radius: 50%;
+      color: #33432d;
+      font-size: 8.5pt;
+      font-weight: 800;
+    }
+
+    .comment-label {
+      margin-top: 2.5mm;
+      color: var(--muted);
+      font-size: 7.5pt;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .writing-lines {
+      display: grid;
+      gap: 4.5mm;
+      margin-top: 3.8mm;
+    }
+
+    .writing-line { border-bottom: 1px solid #aebaa7; }
+
+    .spacious .question {
+      min-height: 172mm;
+      padding: 5mm;
+    }
+
+    .spacious .question-heading {
+      grid-template-columns: 8mm 1fr auto;
+    }
+
+    .spacious .question-text { font-size: 13pt; }
+    .spacious .comment-label { margin-top: 8mm; }
+    .spacious .writing-lines { gap: 11mm; margin-top: 7mm; }
+
+    .footer {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      display: flex;
+      justify-content: space-between;
+      padding-top: 2.5mm;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 7.5pt;
+    }
+
+    @media screen {
+      body { padding: 12mm 0; }
+      .sheet {
+        width: 215.9mm;
+        margin: 0 auto 8mm;
+        padding: 12mm 12mm 22mm;
+        box-shadow: 0 4mm 12mm rgba(40, 56, 31, 0.12);
+      }
+    }
+
+    @media print {
+      html, body { background: white; }
+    }
+  </style>
+</head>
+<body>
+  <main id="document"></main>
+  <script>
+    const sections = {
+      pascal: {
+        name: "Pascal/Anne-Marie",
+        language: "fr",
+        questions: [
+          { text: "Opinion générale du candidat", comment: "Commentaires de Pascal", required: true },
+        ],
+      },
+      giovanna: {
+        name: "Giovanna",
+        language: "es",
+        questions: [
+          { text: "¿Por qué quiere venir a trabajar a Canadá y qué piensa hacer con el dinero que gane?", type: "text", comment: "Respuesta / notas" },
+          { text: "Cuénteme una situación difícil que haya vivido y cómo logró superarla.", type: "text", comment: "Respuesta / notas" },
+          { text: "Si después de un mes el trabajo es más duro de lo que esperaba, ¿qué haría?", type: "text", comment: "Respuesta / notas" },
+          { text: "¿Cuál ha sido el trabajo más pesado que ha realizado? Describir qué hacía", type: "text", comment: "Respuesta / notas" },
+          { text: "¿Ha tenido algún problema con un jefe o supervisor? ¿Cómo lo resolvió?", type: "text", comment: "Respuesta / notas" },
+          { text: "¿Qué haría si observa que un compañero trabaja menos que usted pero recibe el mismo salario?", type: "text", comment: "Respuesta / notas" },
+          { text: "Cuando recibe una instrucción que no entiende completamente, ¿qué hace?", type: "text", comment: "Respuesta / notas" },
+          { text: "¿Qué cree que será más difícil para usted: el clima, el trabajo físico o estar lejos de su familia? ¿Por qué?", type: "text", comment: "Respuesta / notas" },
+          { text: "¿Cuál ha sido el empleo en el que permaneció más tiempo? ¿Qué le permitió mantenerse allí?", type: "text", comment: "Respuesta / notas" },
+          { text: "¿Por qué deberíamos elegirlo a usted y no a otro candidato?", type: "text", comment: "Respuesta / notas" },
+          { text: "Opinión general del candidato", type: "rating", comment: "Comentarios" },
+        ],
+      },
+      walter: {
+        name: "Walter",
+        language: "es",
+        questions: [
+          { text: "Opinión general del candidato", comment: "Comentarios de Walter" },
+        ],
+      },
+    }
+
+    const requested = new URLSearchParams(location.search).get("section") || "pascal"
+    const section = sections[requested] || sections.pascal
+    document.documentElement.lang = section.language
+    document.title = `Section ${section.name} — Recrutement Vegibec`
+
+    const questionsPerPage = section.questions.length > 10 ? 4 : 5
+    const chunks = section.questions.length > questionsPerPage
+      ? Array.from({ length: Math.ceil(section.questions.length / questionsPerPage) }, (_, index) => section.questions.slice(index * questionsPerPage, index * questionsPerPage + questionsPerPage))
+      : [section.questions]
+
+    const scoreScale = () => [1, 2, 3, 4, 5]
+      .map((score) => `<span class="score">${score}</span>`)
+      .join("")
+
+    const writingLines = (count) => Array.from({ length: count }, () => '<div class="writing-line"></div>').join("")
+
+    const identity = () => `
+      <section class="identity" aria-label="Identification">
+        <div class="field"><span class="field-label">Candidat</span><div class="field-line"></div></div>
+        <div class="field"><span class="field-label">Nº</span><div class="field-line"></div></div>
+        <div class="field"><span class="field-label">Date</span><div class="field-line"></div></div>
+      </section>`
+
+    const questionCard = (question, absoluteIndex, spacious) => `
+      <article class="question">
+        <div class="question-heading${question.type === "text" ? " no-rating" : ""}">
+          <span class="number">${absoluteIndex + 1}</span>
+          <div class="question-text">${question.text}${question.required ? ' <span class="required">*</span>' : ""}</div>
+          ${question.type === "text" ? "" : `<div class="rating" aria-label="Note de 1 à 5">${scoreScale()}</div>`}
+        </div>
+        <div class="comment-label">${question.comment}</div>
+        <div class="writing-lines">${writingLines(spacious ? 11 : question.type === "text" ? 4 : 3)}</div>
+      </article>`
+
+    const totalPages = chunks.length
+    document.getElementById("document").innerHTML = chunks.map((questions, pageIndex) => {
+      const spacious = section.questions.length === 1
+      const firstIndex = chunks.slice(0, pageIndex).reduce((total, chunk) => total + chunk.length, 0)
+      return `
+        <section class="sheet${spacious ? " spacious" : ""}">
+          <header class="topbar">
+            <div class="mark">V</div>
+            <div>
+              <p class="brand">Recrutement Vegibec</p>
+              <h1>Section ${section.name}</h1>
+            </div>
+            <div class="page-label">Page ${pageIndex + 1} / ${totalPages}</div>
+          </header>
+          ${identity()}
+          <div class="instructions">
+            <span>${requested === "giovanna" ? "Inscrire les réponses, puis entourer la note générale à la fin." : "Entourer une note, puis inscrire les commentaires."}</span>
+            <span class="scale-key">1 = faible &nbsp;·&nbsp; 5 = excellent</span>
+          </div>
+          <section class="questions">
+            ${questions.map((question, index) => questionCard(question, firstIndex + index, spacious)).join("")}
+          </section>
+          <footer class="footer">
+            <span>Formulaire imprimable · Section ${section.name}</span>
+            <span>${section.language === "es" ? "Preguntas en español" : "Questions en français"}</span>
+          </footer>
+        </section>`
+    }).join("")
+  </script>
+</body>
+</html>
