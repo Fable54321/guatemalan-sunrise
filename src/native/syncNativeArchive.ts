@@ -4,6 +4,7 @@ import { uploadCandidatePhotos } from "../api/candidatePhotos"
 import { SignInRequired } from "../api/recruitmentSession"
 import { rememberSyncedCandidateNumber } from "../offline/candidateRosterCache"
 import { photoPredatesLastPurge } from "../offline/candidatePhotoPurgeState"
+import { markCandidatePhotoUploadServerSynced } from "../offline/candidatePhotoDb"
 import { isNativeArchiveAvailable, listNativePackages, updateNativePackageStatus } from "./nativeArchive"
 import { userFacingError } from "../utils/userFacingError"
 
@@ -87,6 +88,7 @@ export async function syncNativeArchive(queuedIds: Set<string>) {
       if (payload.assignNumber && payload.candidateId !== undefined) {
         await rememberSyncedCandidateNumber(payload.candidateId, payload.candidateNumber)
       }
+      markCandidatePhotoUploadServerSynced(payload.clientSubmissionId)
       await updateNativePackageStatus(record.id, "synced")
     } catch (error) {
       if (error instanceof SignInRequired) {

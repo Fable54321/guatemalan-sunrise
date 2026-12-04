@@ -331,6 +331,7 @@ export default function CandidatePhotos() {
         ...upload,
         photos: [selectedPhoto, ...upload.photos.filter((_, index) => index !== photo.pendingPhotoIndex)],
         makePrimary: true,
+        updatedAt: new Date().toISOString(),
       }
       await queueCandidatePhotos(updatedUpload)
       await archiveCandidatePhotos(updatedUpload)
@@ -452,8 +453,9 @@ export default function CandidatePhotos() {
         return
       }
 
+      const createdAt = new Date().toISOString()
       await archiveCandidatePhotos(upload)
-      await queueCandidatePhotos({ ...upload, createdAt: new Date().toISOString() })
+      await queueCandidatePhotos({ ...upload, createdAt, updatedAt: createdAt })
       if (upload.assignNumber && candidateId !== undefined) {
         await updateCachedCandidateNumber(candidateId, number)
       }

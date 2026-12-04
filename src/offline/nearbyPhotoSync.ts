@@ -4,6 +4,7 @@ import {
   onNearbyRecordReceived,
   onNearbySyncStatus,
   startNearbySync,
+  type NearbyCandidatePhotoUploadRecord,
   type NearbyFacePhotoRecord,
   type NearbyInterviewMarkerRecord,
   type NearbyInterviewSectionRecord,
@@ -15,7 +16,7 @@ import { storeCandidateFacePhoto } from "./candidateFacePhotos"
 import { rememberNearbyFacePhoto, listNearbyFacePhotos, subscribeToNearbyFacePhotos } from "./nearbyPhotoDb"
 import { getPendingInterviews, updateCachedCandidateNumber, type PendingInterview } from "./interviewDb"
 import { rememberCandidateFacePhoto } from "./candidateFacePhotos"
-import { listNativePackages } from "../native/nativeArchive"
+import { archiveCandidatePhotos, listNativePackages } from "../native/nativeArchive"
 import { Directory, Filesystem } from "@capacitor/filesystem"
 import {
   getRequiredInterviewSections,
@@ -29,6 +30,12 @@ import {
 import { photoPredatesLastPurge } from "./candidatePhotoPurgeState"
 import { listCandidateDecisions, rememberCandidateDecision, subscribeToCandidateDecisions } from "./candidateDecisionDb"
 import { userFacingError } from "../utils/userFacingError"
+import {
+  candidatePhotoUploadWasServerSynced,
+  getPendingCandidatePhotos,
+  queueCandidatePhotos,
+  subscribeToPendingCandidatePhotos,
+} from "./candidatePhotoDb"
 
 let initialization: Promise<void> | null = null
 let connectionSignature = ""
@@ -70,6 +77,24 @@ function isFacePhotoRecord(record: NearbySyncRecord): record is NearbyFacePhotoR
     && Number.isInteger(record.candidateId)
     && typeof record.photoBase64 === "string"
     && record.photoBase64.length > 0
+}
+
+function isCandidatePhotoUploadRecord(record: NearbySyncRecord): record is NearbyCandidatePhotoUploadRecord {
+  return record?.schema === 1
+    && record.type === "candidate_photo_upload"
+    && typeof record.id === "string"
+    && record.id.length > 0
+    && (record.candidateId === undefined || Number.isInteger(record.candidateId))
+    && typeof record.candidateNumber === "string"
+    && typeof record.candidateName === "string"
+    && typeof record.createdAt === "string"
+    && typeof record.updatedAt === "string"
+    && Array.isArray(record.photos)
+    && record.photos.length > 0
+    && record.photos.every((photo) => photo
+      && typeof photo.mimeType === "string"
+      && typeof photo.photoBase64 === "string"
+      && photo.photoBase64.length > 0)
 }
 
 function isInterviewMarkerRecord(record: NearbySyncRecord): record is NearbyInterviewMarkerRecord {
@@ -116,6 +141,46 @@ function updateConnection(status: NearbySyncStatus) {
 }
 
 async function receiveRecord(record: NearbySyncRecord) {
+  if (isCandidatePhotoUploadRecord(record)) {
+    if (photoPredatesLastPurge(record.createdAt) || candidatePhotoUploadWasServerSynced(record.id)) return
+    const existing = (await getPendingCandidatePhotos()).find((upload) => upload.id === record.id)
+    const existingUpdatedAt = existing?.updatedAt ?? existing?.createdAt
+    if (existingUpdatedAt && existingUpdatedAt >= record.updatedAt) return
+
+    const photos = record.photos.map((photo) => base64ToBlob(photo.photoBase64, photo.mimeType))
+    const upload = {
+      id: record.id,
+      candidateId: record.candidateId,
+      assignNumber: record.assignNumber,
+      makePrimary: record.makePrimary,
+      candidateNumber: record.candidateNumber,
+      candidateName: record.candidateName,
+      photos,
+    }
+    await archiveCandidatePhotos(upload)
+    await queueCandidatePhotos({
+      ...upload,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
+    })
+    if (record.candidateId !== undefined) {
+      if (record.candidateNumber) {
+        await updateCachedCandidateNumber(record.candidateId, record.candidateNumber).catch(() => undefined)
+      }
+      const thumbnail = await rememberCandidateFacePhoto(record.candidateId, photos[0]).catch(() => null)
+      if (thumbnail) {
+        await rememberNearbyFacePhoto({
+          id: record.id,
+          candidateId: record.candidateId,
+          candidateNumber: record.candidateNumber,
+          candidateName: record.candidateName,
+          createdAt: record.createdAt,
+          photo: thumbnail,
+        })
+      }
+    }
+    return
+  }
   if (isFacePhotoRecord(record)) {
     if (photoPredatesLastPurge(record.createdAt)) return
     const photo = base64ToBlob(record.photoBase64, record.mimeType)
@@ -183,8 +248,9 @@ export function pumpNearbyPhotos() {
     return pumping
   }
   pumping = (async () => {
-    const [photos, markers, sections, requiredSections, decisions] = await Promise.all([
+    const [photos, candidatePhotoUploads, markers, sections, requiredSections, decisions] = await Promise.all([
       listNearbyFacePhotos(),
+      getPendingCandidatePhotos(),
       listNearbyInterviewMarkers(),
       listNearbyInterviewSections(),
       getRequiredInterviewSections(),
@@ -202,8 +268,10 @@ export function pumpNearbyPhotos() {
       .map(([candidateId]) => candidateId))
     const eligibleSections = sections.filter((section) => completeCandidateIds.has(section.candidateId))
     const eligibleDecisions = decisions.filter((decision) => completeCandidateIds.has(decision.candidateId))
+    const eligibleCandidatePhotoUploads = candidatePhotoUploads.filter((upload) => !photoPredatesLastPurge(upload.createdAt))
     const recordKeys = [
       ...photos.map((record) => `photo:${record.id}`),
+      ...eligibleCandidatePhotoUploads.map((record) => `photo-upload:${record.id}:${record.updatedAt ?? record.createdAt}`),
       ...markers.map((record) => `marker:${record.submissionId}`),
       ...eligibleSections.map((record) => `section:${record.submissionId}`),
       ...eligibleDecisions.map((record) => `decision:${record.candidateId}:${record.updatedAt}`),
@@ -236,6 +304,24 @@ export function pumpNearbyPhotos() {
       } catch {
         failedRecords += 1
       }
+    }
+    for (const record of eligibleCandidatePhotoUploads) {
+      await send(`photo-upload:${record.id}:${record.updatedAt ?? record.createdAt}`, {
+        schema: 1,
+        type: "candidate_photo_upload",
+        id: record.id,
+        candidateId: record.candidateId,
+        assignNumber: record.assignNumber,
+        makePrimary: record.makePrimary,
+        candidateNumber: record.candidateNumber,
+        candidateName: record.candidateName,
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt ?? record.createdAt,
+        photos: await Promise.all(record.photos.map(async (photo) => ({
+          mimeType: photo.type || "image/jpeg",
+          photoBase64: await blobToBase64(photo),
+        }))),
+      })
     }
     for (const record of photos) {
       await send(`photo:${record.id}`, {
@@ -333,6 +419,7 @@ export function initializeNearbyPhotoSync() {
       void receiveRecord(record).then(() => pumpNearbyPhotos())
     })
     subscribeToNearbyFacePhotos(() => void pumpNearbyPhotos())
+    subscribeToPendingCandidatePhotos(() => void pumpNearbyPhotos())
     subscribeToNearbyInterviews(() => void pumpNearbyPhotos())
     subscribeToCandidateDecisions(() => void pumpNearbyPhotos())
     const pendingInterviews = await getPendingInterviews().catch(() => [])

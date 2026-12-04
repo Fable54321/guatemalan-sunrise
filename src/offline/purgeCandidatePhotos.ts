@@ -2,7 +2,7 @@ import { deleteAllNativeRecruitmentArchives } from "../native/nativeArchive"
 import { clearAllCandidateDecisions } from "./candidateDecisionDb"
 import { clearPendingCandidateFacePhotoSelections } from "./candidateFacePhotoSelectionDb"
 import { clearCandidateFacePhotos } from "./candidateFacePhotos"
-import { clearPendingCandidatePhotos } from "./candidatePhotoDb"
+import { clearPendingCandidatePhotos, clearServerSyncedCandidatePhotoUploads } from "./candidatePhotoDb"
 import { markCandidatePhotosPurged, setTabletResetInProgress } from "./candidatePhotoPurgeState"
 import { clearCandidateNotesForNumberReset } from "./candidateNoteDb"
 import { clearTabletInterviewWorkData } from "./interviewDb"
@@ -34,6 +34,7 @@ export async function purgeAllTabletWork(pin: string) {
   setTabletResetInProgress(true)
   try {
     markCandidatePhotosPurged()
+    clearServerSyncedCandidatePhotoUploads()
     await Promise.all([
       deleteAllNativeRecruitmentArchives(),
       clearTabletInterviewWorkData(),

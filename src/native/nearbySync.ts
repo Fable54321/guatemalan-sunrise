@@ -41,6 +41,23 @@ export type NearbyFacePhotoRecord = {
   photoBase64: string
 }
 
+export type NearbyCandidatePhotoUploadRecord = {
+  schema: 1
+  type: "candidate_photo_upload"
+  id: string
+  candidateId?: number
+  assignNumber?: boolean
+  makePrimary?: boolean
+  candidateNumber: string
+  candidateName: string
+  createdAt: string
+  updatedAt: string
+  photos: Array<{
+    mimeType: string
+    photoBase64: string
+  }>
+}
+
 export type NearbyInterviewMarkerRecord = {
   schema: 1
   type: "interview_section_marker"
@@ -83,7 +100,7 @@ export type NearbyCandidateDecisionRecord = {
   updatedAt: string
 }
 
-export type NearbySyncRecord = NearbyFacePhotoRecord | NearbyInterviewMarkerRecord | NearbyInterviewSectionRecord | NearbyCandidateDecisionRecord
+export type NearbySyncRecord = NearbyFacePhotoRecord | NearbyCandidatePhotoUploadRecord | NearbyInterviewMarkerRecord | NearbyInterviewSectionRecord | NearbyCandidateDecisionRecord
 
 export type NearbyRecordReceived = {
   record: NearbySyncRecord
