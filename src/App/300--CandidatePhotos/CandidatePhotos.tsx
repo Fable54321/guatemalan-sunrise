@@ -807,7 +807,7 @@ function PhotoPreview({
           aria-modal="true"
           aria-label={label}
           onClick={() => setExpanded(false)}
-          className="fixed inset-0 z-[100] flex flex-col bg-black/95 text-white"
+          className="fixed inset-0 z-100 flex flex-col bg-black/95 text-white"
         >
           <div
             className="flex shrink-0 items-center justify-between gap-4 px-5 py-4"
