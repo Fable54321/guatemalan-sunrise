@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react"
-import { Link } from "react-router-dom"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Link, useSearchParams } from "react-router-dom"
 import { Capacitor } from "@capacitor/core"
 import { Camera, CameraDirection, CameraResultType, CameraSource } from "@capacitor/camera"
 import { getCandidatePhotos, type SavedCandidatePhoto } from "../../api/candidatePhotos"
@@ -30,6 +30,9 @@ type DisplayPhotoTile =
   | { kind: "draft"; key: string; photo: Blob; slot: number }
 
 export default function CandidatePhotos() {
+  const [searchParams] = useSearchParams()
+  const requestedCandidateId = searchParams.get("candidateId")
+  const selectionRequestRef = useRef(0)
   const [selectedCandidate, setSelectedCandidate] = useState<RosterCandidate>()
   const [candidateNumber, setCandidateNumber] = useState("")
   const [candidateNumberError, setCandidateNumberError] = useState("")
@@ -115,6 +118,54 @@ export default function CandidatePhotos() {
   const displayedPhotoTiles = selectedDraftTile
     ? [selectedDraftTile, ...savedTiles, ...draftTiles.filter((tile) => tile !== selectedDraftTile)].slice(0, PHOTO_LABELS.length)
     : [...savedTiles, ...draftTiles].slice(0, PHOTO_LABELS.length)
+
+  const selectCandidate = useCallback((
+    candidate: RosterCandidate,
+    uploads: PendingCandidatePhotos[],
+    resetPhotos: boolean,
+  ) => {
+    if (resetPhotos) {
+      setGallery(undefined)
+      setArchives(undefined)
+      setPhotoSlots(PHOTO_LABELS.map(() => null))
+      setDraftFacePhoto(undefined)
+      setLocalFacePhotoKey(undefined)
+    }
+    setSelectedCandidate(candidate)
+    const pending = uploads.find((upload) => upload.assignNumber && upload.candidateId === candidate.id)
+    setCandidateNumber(candidate.candidate_number ?? pending?.candidateNumber ?? "")
+    setCandidateNumberError("")
+    setCandidateName(candidateFullName(candidate))
+  }, [])
+
+  useEffect(() => {
+    if (!requestedCandidateId) return
+    const request = ++selectionRequestRef.current
+    let active = true
+
+    const loadCandidate = async () => {
+      try {
+        const [roster, uploads] = await Promise.all([
+          getCachedCandidateRoster(),
+          getPendingCandidatePhotos().catch(() => [] as PendingCandidatePhotos[]),
+        ])
+        if (!active || selectionRequestRef.current !== request) return
+        const candidate = roster?.find((item) => String(item.id) === requestedCandidateId)
+        if (!candidate) {
+          setMessage("Ce candidat est introuvable dans la liste enregistrée sur cette tablette.")
+          return
+        }
+        selectCandidate(candidate, uploads, true)
+      } catch {
+        if (active && selectionRequestRef.current === request) {
+          setMessage("Impossible de charger le candidat.")
+        }
+      }
+    }
+
+    void loadCandidate()
+    return () => { active = false }
+  }, [requestedCandidateId, selectCandidate])
 
   const refreshPendingUploads = () => {
     void getPendingCandidatePhotos().then(setPendingUploads).catch(() => undefined)
@@ -355,6 +406,7 @@ export default function CandidatePhotos() {
   }
 
   const clearCandidate = () => {
+    selectionRequestRef.current += 1
     setSelectedCandidate(undefined)
     setCandidateNumber("")
     setCandidateNumberError("")
@@ -530,18 +582,8 @@ export default function CandidatePhotos() {
                 online={online}
                 selectedName={selectedCandidate ? candidateName : undefined}
                 onSelect={(candidate) => {
-                  if (candidate.id !== selectedCandidate?.id) {
-                    setGallery(undefined)
-                    setArchives(undefined)
-                    setPhotoSlots(PHOTO_LABELS.map(() => null))
-                    setDraftFacePhoto(undefined)
-                    setLocalFacePhotoKey(undefined)
-                  }
-                  setSelectedCandidate(candidate)
-                  const pending = pendingUploads.find((upload) => upload.assignNumber && upload.candidateId === candidate.id)
-                  setCandidateNumber(candidate.candidate_number ?? pending?.candidateNumber ?? "")
-                  setCandidateNumberError("")
-                  setCandidateName(candidateFullName(candidate))
+                  selectionRequestRef.current += 1
+                  selectCandidate(candidate, pendingUploads, candidate.id !== selectedCandidate?.id)
                 }}
                 onClear={clearCandidate}
               />
