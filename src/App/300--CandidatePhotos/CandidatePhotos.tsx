@@ -716,17 +716,127 @@ export default function CandidatePhotos() {
   )
 }
 
-function PhotoPreview({ photo, label, onRemove }: { photo: Blob | string; label: string; onRemove?: () => void }) {
-  const url = useMemo(() => typeof photo === "string" ? photo : URL.createObjectURL(photo), [photo])
+function PhotoPreview({
+  photo,
+  label,
+  onRemove,
+}: {
+  photo: Blob | string
+  label: string
+  onRemove?: () => void
+}) {
+  const [expanded, setExpanded] = useState(false)
+
+  const url = useMemo(
+    () => typeof photo === "string"
+      ? photo
+      : URL.createObjectURL(photo),
+    [photo]
+  )
+
   useEffect(() => {
     if (typeof photo === "string") return
     return () => URL.revokeObjectURL(url)
   }, [photo, url])
 
+  useEffect(() => {
+    if (!expanded) return
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpanded(false)
+    }
+
+    window.addEventListener("keydown", handleKeyDown)
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown)
+    }
+  }, [expanded])
+
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-black">
-      <img src={url} alt={label} loading={onRemove ? undefined : "lazy"} className="h-44 w-full object-cover" />
-      {onRemove && <button type="button" onClick={onRemove} aria-label={`Supprimer la ${label.toLowerCase()}`} className="absolute right-2 top-2 grid h-10 w-10 place-items-center rounded-full bg-black/70 text-xl font-bold text-white">×</button>}
-    </div>
+    <>
+      <div className="relative overflow-hidden rounded-2xl bg-black">
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          aria-label={`Agrandir ${label.toLowerCase()}`}
+          className="relative block w-full cursor-zoom-in"
+        >
+          <img
+            src={url}
+            alt={label}
+            loading={onRemove ? undefined : "lazy"}
+            className="h-44 w-full object-cover object-top"
+          />
+
+          <span className="absolute bottom-2 right-2 grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+              <path d="M16 3h3a2 2 0 0 1 2 2v3" />
+              <path d="M21 16v3a2 2 0 0 1-2 2h-3" />
+              <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+            </svg>
+          </span>
+        </button>
+
+        {onRemove && (
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={`Supprimer la ${label.toLowerCase()}`}
+            className="absolute right-2 top-2 grid h-10 w-10 place-items-center rounded-full bg-black/70 text-xl font-bold text-white"
+          >
+            ×
+          </button>
+        )}
+      </div>
+
+      {expanded && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={label}
+          onClick={() => setExpanded(false)}
+          className="fixed inset-0 z-[100] flex flex-col bg-black/95 text-white"
+        >
+          <div
+            className="flex shrink-0 items-center justify-between gap-4 px-5 py-4"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <span className="text-lg font-bold">
+              {label}
+            </span>
+
+            <button
+              type="button"
+              autoFocus
+              onClick={() => setExpanded(false)}
+              className="rounded-full bg-white/15 px-5 py-3 font-bold"
+            >
+              Fermer ×
+            </button>
+          </div>
+
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4">
+            <img
+              src={url}
+              alt={label}
+              onClick={(event) => event.stopPropagation()}
+              className="h-full w-full object-contain"
+            />
+          </div>
+        </div>
+      )}
+    </>
   )
 }
