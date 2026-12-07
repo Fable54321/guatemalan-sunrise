@@ -164,42 +164,26 @@ export function markNearbyInterviewSubmissionServerSynced(submissionId: string) 
 }
 
 export async function listPendingServerReadyNearbyInterviews() {
-  const [requiredSections, sections] = await Promise.all([
-    getRequiredInterviewSections(),
-    listNearbyInterviewSections(),
-  ])
-  const requiredCodes = requiredSections.map((section) => section.code)
-  const grouped = new Map<number, NearbyInterviewSection[]>()
-  for (const section of sections) {
-    const candidateSections = grouped.get(section.candidateId) ?? []
-    candidateSections.push(section)
-    grouped.set(section.candidateId, candidateSections)
-  }
+  const sections = await listNearbyInterviewSections()
   const synced = readServerSyncedSubmissions()
-  const ready: PendingInterview[] = []
-  for (const candidateSections of grouped.values()) {
-    const byCode = new Map(candidateSections.map((section) => [section.sectionCode, section]))
-    if (!requiredCodes.every((code) => byCode.has(code))) continue
-    for (const code of requiredCodes) {
-      const section = byCode.get(code)
-      if (!section?.serverSubmission || synced.has(section.submissionId)) continue
-      ready.push({
-        clientSubmissionId: section.submissionId,
-        sectionCode: section.sectionCode,
-        candidate: {
-          ...section.serverSubmission.candidate,
-          candidateNumber: section.serverSubmission.candidate.candidateNumber || section.candidateNumber || undefined,
-        },
-        answers: section.serverSubmission.answers,
-        practicalTaskAnswers: section.serverSubmission.practicalTaskAnswers,
-        customPracticalTasks: section.serverSubmission.customPracticalTasks,
-        generalInformationComment: section.generalInformationComment,
-        createdAt: section.createdAt,
-        attempts: 0,
-        testOnly: section.serverSubmission.testOnly,
-      })
-    }
-  }
+  const ready = sections.flatMap<PendingInterview>((section) => {
+    if (!section.serverSubmission || synced.has(section.submissionId)) return []
+    return [{
+      clientSubmissionId: section.submissionId,
+      sectionCode: section.sectionCode,
+      candidate: {
+        ...section.serverSubmission.candidate,
+        candidateNumber: section.serverSubmission.candidate.candidateNumber || section.candidateNumber || undefined,
+      },
+      answers: section.serverSubmission.answers,
+      practicalTaskAnswers: section.serverSubmission.practicalTaskAnswers,
+      customPracticalTasks: section.serverSubmission.customPracticalTasks,
+      generalInformationComment: section.generalInformationComment,
+      createdAt: section.createdAt,
+      attempts: 0,
+      testOnly: section.serverSubmission.testOnly,
+    }]
+  })
   return ready.sort((left, right) => left.createdAt.localeCompare(right.createdAt))
 }
 

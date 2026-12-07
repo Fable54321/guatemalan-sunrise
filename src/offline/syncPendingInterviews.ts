@@ -1,4 +1,4 @@
-import { ApiError, createInterview, needsCandidateLink } from "../api/candidateInterviews"
+import { ApiError, createInterview } from "../api/candidateInterviews"
 import { SignInRequired } from "../api/recruitmentSession"
 import {
   getPendingInterviews,
@@ -22,16 +22,31 @@ let activeSync: Promise<SyncResult> | null = null
 
 async function runSync(): Promise<SyncResult> {
   if (!navigator.onLine) {
-    const pending = await listPendingServerReadyNearbyInterviews()
-    return { synced: 0, remaining: pending.length }
+    const [localPending, nearbyPending] = await Promise.all([
+      getPendingInterviews(),
+      listPendingServerReadyNearbyInterviews(),
+    ])
+    return {
+      synced: 0,
+      remaining: new Set([
+        ...localPending.map((interview) => interview.clientSubmissionId),
+        ...nearbyPending.map((interview) => interview.clientSubmissionId),
+      ]).size,
+    }
   }
 
   const localPending = await getPendingInterviews()
-  const localIds = new Set(localPending.map((interview) => interview.clientSubmissionId))
   for (const interview of localPending.filter((item) => item.testOnly)) {
     await removePendingInterview(interview.clientSubmissionId)
   }
-  const pending = await listPendingServerReadyNearbyInterviews()
+  const localReady = localPending.filter((interview) => !interview.testOnly)
+  const localIds = new Set(localReady.map((interview) => interview.clientSubmissionId))
+  const nearbyPending = await listPendingServerReadyNearbyInterviews()
+  const pending = [...new Map([
+    ...nearbyPending,
+    ...localReady,
+  ].map((interview) => [interview.clientSubmissionId, interview])).values()]
+    .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
   let synced = 0
 
   for (const interview of pending) {
@@ -40,8 +55,6 @@ async function runSync(): Promise<SyncResult> {
       markNearbyInterviewSubmissionServerSynced(interview.clientSubmissionId)
       continue
     }
-    if (needsCandidateLink(interview.lastError)) continue
-
     try {
       await updateNativePackageStatus(interview.clientSubmissionId, "syncing")
       const result = await createInterview(
@@ -75,9 +88,17 @@ async function runSync(): Promise<SyncResult> {
     }
   }
 
+  const [remainingLocal, remainingNearby] = await Promise.all([
+    getPendingInterviews(),
+    listPendingServerReadyNearbyInterviews(),
+  ])
+
   return {
     synced,
-    remaining: (await listPendingServerReadyNearbyInterviews()).length,
+    remaining: new Set([
+      ...remainingLocal.filter((interview) => !interview.testOnly).map((interview) => interview.clientSubmissionId),
+      ...remainingNearby.filter((interview) => !interview.testOnly).map((interview) => interview.clientSubmissionId),
+    ]).size,
   }
 }
 

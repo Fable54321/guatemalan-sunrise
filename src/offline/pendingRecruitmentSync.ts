@@ -1,7 +1,7 @@
 import { listPendingNativePackages, subscribeToPendingNativePackages } from "../native/nativeArchive"
 import { readPendingCandidateNotes, subscribeToPendingCandidateNotes } from "./candidateNoteDb"
 import { getPendingCandidatePhotos, subscribeToPendingCandidatePhotos } from "./candidatePhotoDb"
-import { subscribeToPendingInterviews } from "./interviewDb"
+import { getPendingInterviews, subscribeToPendingInterviews } from "./interviewDb"
 import { listCandidateDecisions, subscribeToCandidateDecisions } from "./candidateDecisionDb"
 import {
   listPendingCandidateFacePhotoSelections,
@@ -13,14 +13,15 @@ import {
 } from "./nearbyInterviewDb"
 
 export async function getPendingRecruitmentSync() {
-  const [interviews, photos, archives, decisions] = await Promise.all([
+  const [localInterviews, nearbyInterviews, photos, archives, decisions] = await Promise.all([
+    getPendingInterviews().catch(() => []),
     listPendingServerReadyNearbyInterviews().catch(() => []),
     getPendingCandidatePhotos().catch(() => []),
     listPendingNativePackages().catch(() => []),
     listCandidateDecisions().catch(() => []),
   ])
   const interviewIds = new Set<string>()
-  for (const interview of interviews) {
+  for (const interview of [...localInterviews, ...nearbyInterviews]) {
     if (!interview.testOnly) interviewIds.add(interview.clientSubmissionId)
   }
   const photoIds = new Set(photos.map((upload) => upload.id))
