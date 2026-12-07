@@ -12,6 +12,8 @@ import LocalArchives from './App/400--LocalArchives/LocalArchives'
 import CandidateNotes from './App/500--CandidateNotes/CandidateNotes'
 import InterviewResults from './App/600--InterviewResults/InterviewResults'
 import InterviewResultDetail from './App/600--InterviewResults/InterviewResultDetail'
+import RecoveryUpload from './App/700--Recovery/RecoveryUpload'
+import RecoveryInbox from './App/700--Recovery/RecoveryInbox'
 
 if (!Capacitor.isNativePlatform()) registerSW()
 
@@ -52,6 +54,14 @@ const router = createBrowserRouter(
         {
           path: "interview-results/:interviewId",
           element: <InterviewResultDetail />
+        },
+        {
+          path: "recovery-upload",
+          element: <RecoveryUpload />
+        },
+        {
+          path: "recovery-inbox",
+          element: <RecoveryInbox />
         }
       ]
     }

@@ -287,16 +287,24 @@ useEffect(() => {
     Consultez les résultats et les photos des candidats.
   </p>
 
-  <button
-    type="button"
-    aria-pressed={showIncomplete}
-    onClick={() => setShowIncomplete((value) => !value)}
-    className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-[#4f7818] px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-[#416414] focus:outline-none focus:ring-4 focus:ring-[#668f20]/25"
-  >
-    {showIncomplete
-      ? "Voir les entrevues terminées"
-      : `Voir entrevues incomplètes${incompleteLoading ? "…" : ` (${incompleteInterviews.length})`}`}
-  </button>
+  <div className="mt-4 flex flex-wrap gap-2">
+    <button
+      type="button"
+      aria-pressed={showIncomplete}
+      onClick={() => setShowIncomplete((value) => !value)}
+      className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#4f7818] px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-[#416414] focus:outline-none focus:ring-4 focus:ring-[#668f20]/25"
+    >
+      {showIncomplete
+        ? "Voir les entrevues terminées"
+        : `Voir entrevues incomplètes${incompleteLoading ? "…" : ` (${incompleteInterviews.length})`}`}
+    </button>
+    <Link
+      to="/recovery-inbox"
+      className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#b9cf9f] bg-white px-5 py-3 text-sm font-black text-[#416414] shadow-sm"
+    >
+      Archives reçues
+    </Link>
+  </div>
 
   <div className="mt-3 flex flex-wrap gap-2">
     {showIncomplete ? (
