@@ -29,6 +29,8 @@ export type CompletedInterviewSummary = {
   sectionCodes: string[]
 }
 
+export type IncompleteInterviewSummary = CompletedInterviewSummary
+
 export type InterviewResultAnswer = {
   id: string
   section: string
@@ -217,6 +219,21 @@ async function fetchCompletedInterviews() {
   await cacheCompletedInterviewSummaries(interviews).catch(() => undefined)
   void warmCompletedInterviewDetails(interviews)
   return interviews
+}
+
+async function fetchIncompleteInterviews() {
+  const response = await recruitmentRequest("/candidate-interviews/incomplete", {
+    signal: AbortSignal.timeout(15000),
+  })
+  if (!response.ok) {
+    throw new Error(`Impossible de charger les entrevues incomplètes (${response.status}).`)
+  }
+  const payload = await response.json() as unknown
+  return collectionFrom(payload)
+    .map(summaryFrom)
+    .filter((interview): interview is IncompleteInterviewSummary =>
+      interview !== null && interview.sectionCodes.length > 0)
+    .sort((left, right) => (right.completedAt ?? "").localeCompare(left.completedAt ?? ""))
 }
 
 function answerValue(answer: JsonRecord) {
@@ -447,6 +464,10 @@ export async function getCompletedInterviews() {
     }
     throw error
   }
+}
+
+export async function getIncompleteInterviews() {
+  return fetchIncompleteInterviews()
 }
 
 export async function getCompletedInterview(id: string): Promise<CompletedInterviewDetail> {

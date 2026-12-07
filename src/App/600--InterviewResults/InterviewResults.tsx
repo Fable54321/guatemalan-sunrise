@@ -3,8 +3,10 @@ import { Link } from "react-router-dom"
 import {
   getCompletedInterview,
   getCompletedInterviews,
+  getIncompleteInterviews,
   overallInterviewScore,
   type CompletedInterviewSummary,
+  type IncompleteInterviewSummary,
 } from "../../api/candidateInterviewResults"
 import { SignInRequired } from "../../api/recruitmentSession"
 import { getCachedCandidateRoster } from "../../offline/interviewDb"
@@ -30,11 +32,22 @@ type ScoredInterviewSummary = CompletedInterviewSummary & {
   overallScore?: number | null
 }
 
+const sectionLabels: Record<string, string> = {
+  pascal: "Pascal",
+  giovanna: "Giovanna",
+  walter: "Walter",
+}
+
 export default function InterviewResults() {
   const [interviews, setInterviews] = useState<ScoredInterviewSummary[]>([])
+  const [incompleteInterviews, setIncompleteInterviews] =
+    useState<IncompleteInterviewSummary[]>([])
+  const [showIncomplete, setShowIncomplete] = useState(false)
   const [search, setSearch] = useState("")
   const [loading, setLoading] = useState(true)
+  const [incompleteLoading, setIncompleteLoading] = useState(true)
   const [error, setError] = useState("")
+  const [incompleteError, setIncompleteError] = useState("")
   const [reload, setReload] = useState(0)
   const [photoOnlyCandidates, setPhotoOnlyCandidates] =
   useState<RosterCandidate[]>([])
@@ -59,6 +72,28 @@ useEffect(() => {
 
 useEffect(() => {
   let active = true
+
+  void getIncompleteInterviews()
+    .then((results) => {
+      if (!active) return
+      setIncompleteInterviews(results)
+      setIncompleteError("")
+    })
+    .catch((cause) => {
+      if (!active) return
+      setIncompleteError(
+        cause instanceof SignInRequired
+          ? "Connectez-vous au portail pour consulter les entrevues incomplètes."
+          : userFacingError(
+              cause,
+              "Impossible de charger les entrevues incomplètes.",
+              { hideNetworkErrorWhenOffline: true }
+            )
+      )
+    })
+    .finally(() => {
+      if (active) setIncompleteLoading(false)
+    })
 
   void Promise.all([
     getCompletedInterviews(),
@@ -205,6 +240,17 @@ useEffect(() => {
     })
   }, [interviews, search])
 
+  const visibleIncompleteInterviews = useMemo(() => {
+    const query = normalize(search).trim()
+    const matchingInterviews = query ? incompleteInterviews.filter((interview) =>
+      normalize(interview.candidateName).includes(query)
+      || normalize(interview.candidateNumber).includes(query),
+    ) : incompleteInterviews
+
+    return [...matchingInterviews].sort((left, right) =>
+      (right.completedAt ?? "").localeCompare(left.completedAt ?? ""))
+  }, [incompleteInterviews, search])
+
   const visiblePhotoOnlyCandidates = useMemo(() => {
   const query = normalize(search).trim()
 
@@ -241,22 +287,41 @@ useEffect(() => {
     Consultez les résultats et les photos des candidats.
   </p>
 
-  <div className="mt-3 flex flex-wrap gap-2">
-    <span className="rounded-full bg-[#e5efd9] px-3 py-1.5 text-sm font-bold text-[#486718]">
-      {interviews.length} entrevues terminées
-    </span>
+  <button
+    type="button"
+    aria-pressed={showIncomplete}
+    onClick={() => setShowIncomplete((value) => !value)}
+    className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-[#4f7818] px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-[#416414] focus:outline-none focus:ring-4 focus:ring-[#668f20]/25"
+  >
+    {showIncomplete
+      ? "Voir les entrevues terminées"
+      : `Voir entrevues incomplètes${incompleteLoading ? "…" : ` (${incompleteInterviews.length})`}`}
+  </button>
 
-    <span className="rounded-full bg-white px-3 py-1.5 text-sm font-bold text-[#64715f]">
-      {photoOnlyCandidates.length} autres candidats photographiés
-    </span>
+  <div className="mt-3 flex flex-wrap gap-2">
+    {showIncomplete ? (
+      <span className="rounded-full bg-[#fff1cf] px-3 py-1.5 text-sm font-bold text-[#76550b]">
+        {incompleteInterviews.length} entrevues incomplètes
+      </span>
+    ) : (
+      <>
+        <span className="rounded-full bg-[#e5efd9] px-3 py-1.5 text-sm font-bold text-[#486718]">
+          {interviews.length} entrevues terminées
+        </span>
+
+        <span className="rounded-full bg-white px-3 py-1.5 text-sm font-bold text-[#64715f]">
+          {photoOnlyCandidates.length} autres candidats photographiés
+        </span>
+      </>
+    )}
   </div>
 
-  <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-[#687565]">
+  {!showIncomplete && <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-[#687565]">
     <span aria-hidden="true" className="text-[#668f20]">
       ↓
     </span>
     Meilleures notes en premier
-  </p>
+  </p>}
 </header>
 
         {!navigator.onLine && (
@@ -282,18 +347,22 @@ useEffect(() => {
           </div>
         </label>
 
-        {loading ? (
+        {loading || (showIncomplete && incompleteLoading) ? (
           <div className="rounded-2xl border border-[#dbe5d4] bg-white p-8 text-center font-bold shadow-sm">
             Chargement des entrevues…
           </div>
-        ) : error ? (
+        ) : (showIncomplete ? incompleteError : error) ? (
           <div className="rounded-2xl border border-red-200 bg-white p-6 text-center shadow-sm">
-            <p role="alert" className="font-bold text-red-800">{error}</p>
+            <p role="alert" className="font-bold text-red-800">
+              {showIncomplete ? incompleteError : error}
+            </p>
             <button
               type="button"
               onClick={() => {
                 setLoading(true)
                 setError("")
+                setIncompleteLoading(true)
+                setIncompleteError("")
                 setReload((value) => value + 1)
               }}
               className="mt-4 rounded-xl bg-[#4f7818] px-5 py-3 text-sm font-black text-white"
@@ -301,11 +370,66 @@ useEffect(() => {
               Réessayer
             </button>
           </div>
-        ) : visibleInterviews.length === 0 &&
-    visiblePhotoOnlyCandidates.length === 0 ? (
+        ) : (showIncomplete
+          ? visibleIncompleteInterviews.length === 0
+          : visibleInterviews.length === 0 && visiblePhotoOnlyCandidates.length === 0) ? (
           <p className="rounded-2xl border border-[#dbe5d4] bg-white p-8 text-center font-bold shadow-sm">
-            {search ? "Aucune entrevue ne correspond à cette recherche." : "Aucune entrevue terminée."}
+            {search
+              ? "Aucune entrevue ne correspond à cette recherche."
+              : showIncomplete
+                ? "Aucune entrevue incomplète."
+                : "Aucune entrevue terminée."}
           </p>
+        ) : showIncomplete ? (
+          <section aria-label="Entrevues incomplètes" className="grid gap-3 sm:grid-cols-2">
+            {visibleIncompleteInterviews.map((interview) => (
+              <article
+                key={interview.id}
+                className="flex items-center gap-4 rounded-2xl border border-[#ead7a7] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)]"
+              >
+                <CandidateFacePhoto
+                  candidateId={interview.candidateId}
+                  photoUrl={interview.photoUrl}
+                  online={navigator.onLine}
+                  label={`Photo de ${interview.candidateName}`}
+                  className="h-20 w-20 shrink-0 rounded-xl"
+                />
+                <div className="min-w-0 flex-1">
+                  <h2 className="wrap-break-word text-lg font-black leading-tight">
+                    {interview.candidateName}
+                  </h2>
+                  <p className="mt-1 text-sm font-bold text-[#76550b]">
+                    {interview.candidateNumber
+                      ? `Nº ${interview.candidateNumber}`
+                      : interview.candidateId === undefined
+                        ? "Candidat à assigner"
+                        : "Numéro non disponible"}
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {interview.sectionCodes.map((code) => (
+                      <span
+                        key={code}
+                        className="rounded-full bg-[#fff1cf] px-2.5 py-1 text-xs font-black text-[#76550b]"
+                      >
+                        {sectionLabels[code] ?? code}
+                      </span>
+                    ))}
+                  </div>
+                  {interview.completedAt && (
+                    <p className="mt-2 text-xs font-semibold text-[#7b8677]">
+                      Dernière section reçue le {new Date(interview.completedAt).toLocaleDateString("fr-CA")}
+                    </p>
+                  )}
+                </div>
+                <div className="shrink-0 rounded-xl bg-[#fff7e4] px-3 py-2 text-center text-[#76550b]">
+                  <span className="block text-[0.65rem] font-black uppercase tracking-wide">Sections</span>
+                  <span className="block text-lg font-black leading-tight">
+                    {interview.sectionCodes.length}/3
+                  </span>
+                </div>
+              </article>
+            ))}
+          </section>
         ) : (
           <section aria-label="Entrevues terminées" className="grid gap-3 sm:grid-cols-2">
             {visibleInterviews.map((interview) => (
