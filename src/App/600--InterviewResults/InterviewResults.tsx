@@ -13,6 +13,13 @@ import CandidateFacePhoto from "../CandidateFacePhoto"
 import { subscribeToNearbyInterviews } from "../../offline/nearbyInterviewDb"
 import { subscribeToCandidateDecisions } from "../../offline/candidateDecisionDb"
 import { userFacingError } from "../../utils/userFacingError"
+import {
+  getPendingCandidatePhotos,
+  subscribeToPendingCandidatePhotos,
+} from "../../offline/candidatePhotoDb"
+
+import { listArchivedCandidatePhotoBatches } from "../../native/nativeArchive"
+import type { RosterCandidate } from "../../api/candidateRoster"
 
 const normalize = (value: string) => value
   .normalize("NFD")
@@ -29,58 +36,160 @@ export default function InterviewResults() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [reload, setReload] = useState(0)
+  const [photoOnlyCandidates, setPhotoOnlyCandidates] =
+  useState<RosterCandidate[]>([])
 
-  useEffect(() => {
-    const unsubscribes = [
-      subscribeToNearbyInterviews(() => setReload((value) => value + 1)),
-      subscribeToCandidateDecisions(() => setReload((value) => value + 1)),
-    ]
-    return () => unsubscribes.forEach((unsubscribe) => unsubscribe())
-  }, [])
+useEffect(() => {
+  const unsubscribes = [
+    subscribeToNearbyInterviews(() =>
+      setReload((value) => value + 1)
+    ),
+    subscribeToCandidateDecisions(() =>
+      setReload((value) => value + 1)
+    ),
+    subscribeToPendingCandidatePhotos(() =>
+      setReload((value) => value + 1)
+    ),
+  ]
 
-  useEffect(() => {
-    let active = true
+  return () => {
+    unsubscribes.forEach((unsubscribe) => unsubscribe())
+  }
+}, [])
 
-    void Promise.all([
-      getCompletedInterviews(),
-      getCachedCandidateRoster().catch(() => null),
-    ]).then(([results, roster]) => {
-      if (!active) return
-      const rosterById = new Map(roster?.map((candidate) => [candidate.id, candidate]) ?? [])
-      const summaries = results.map((interview) => {
-        const candidate = interview.candidateId === undefined ? undefined : rosterById.get(interview.candidateId)
-        return {
-          ...interview,
-          candidateNumber: interview.candidateNumber || candidate?.candidate_number || "",
-          candidateName: interview.candidateName === "Candidat" && candidate
+useEffect(() => {
+  let active = true
+
+  void Promise.all([
+    getCompletedInterviews(),
+    getCachedCandidateRoster().catch(() => null),
+    getPendingCandidatePhotos().catch(() => []),
+  ]).then(async ([results, roster, pendingPhotos]) => {
+    if (!active) return
+
+    const rosterById = new Map(
+      roster?.map((candidate) => [candidate.id, candidate]) ?? []
+    )
+
+    const summaries = results.map((interview) => {
+      const candidate = interview.candidateId === undefined
+        ? undefined
+        : rosterById.get(interview.candidateId)
+
+      return {
+        ...interview,
+        candidateNumber:
+          interview.candidateNumber ||
+          candidate?.candidate_number ||
+          "",
+
+        candidateName:
+          interview.candidateName === "Candidat" && candidate
             ? candidateFullName(candidate)
             : interview.candidateName,
-          photoUrl: interview.photoUrl || candidate?.first_photo_url || undefined,
-        }
-      })
-      setInterviews(summaries)
 
-      for (const interview of summaries) {
-        void getCompletedInterview(interview.id)
-          .then((detail) => overallInterviewScore(detail.answers) ?? null)
-          .catch(() => null)
-          .then((overallScore) => {
-            if (!active) return
-            setInterviews((current) => current.map((item) =>
-              item.id === interview.id ? { ...item, overallScore } : item))
-          })
+        photoUrl:
+          interview.photoUrl ||
+          candidate?.first_photo_url ||
+          undefined,
       }
-    }).catch((cause) => {
-      if (!active) return
-      setError(cause instanceof SignInRequired
-        ? "Connectez-vous au portail pour consulter les résultats."
-        : userFacingError(cause, "Impossible de charger les résultats.", { hideNetworkErrorWhenOffline: true }))
-    }).finally(() => {
-      if (active) setLoading(false)
     })
 
-    return () => { active = false }
-  }, [reload])
+    setInterviews(summaries)
+
+    // Identify candidates who already have completed interviews.
+    const interviewedCandidateIds = new Set(
+      summaries
+        .map((interview) => interview.candidateId)
+        .filter((id) => id !== undefined)
+    )
+
+    // Identify candidates with locally pending pictures.
+    const pendingCandidateIds = new Set(
+      pendingPhotos
+        .filter((upload) => upload.photos.length > 0)
+        .map((upload) => upload.candidateId)
+        .filter((id) => id !== undefined)
+    )
+
+    // Keep the existing interview scoring logic.
+    for (const interview of summaries) {
+      void getCompletedInterview(interview.id)
+        .then((detail) =>
+          overallInterviewScore(detail.answers) ?? null
+        )
+        .catch(() => null)
+        .then((overallScore) => {
+          if (!active) return
+
+          setInterviews((current) =>
+            current.map((item) =>
+              item.id === interview.id
+                ? { ...item, overallScore }
+                : item
+            )
+          )
+        })
+    }
+
+    // Find candidates with pictures but no completed interview.
+    const candidatesWithoutInterview = (roster ?? []).filter(
+      (candidate) => !interviewedCandidateIds.has(candidate.id)
+    )
+
+    const candidatesWithPhotos = await Promise.all(
+      candidatesWithoutInterview.map(async (candidate) => {
+        // Picture already known by the server or cached roster.
+        if (candidate.first_photo_url) {
+          return candidate
+        }
+
+        // Picture waiting to be synchronized.
+        if (pendingCandidateIds.has(candidate.id)) {
+          return candidate
+        }
+
+        // Picture available in the tablet's native archive.
+        const batches = await listArchivedCandidatePhotoBatches(
+          candidate.id
+        ).catch(() => [])
+
+        if (batches.some((batch) => batch.urls.length > 0)) {
+          return candidate
+        }
+
+        return null
+      })
+    )
+
+    if (!active) return
+
+    setPhotoOnlyCandidates(
+      candidatesWithPhotos.filter(
+        (candidate): candidate is RosterCandidate =>
+          candidate !== null
+      )
+    )
+  }).catch((cause) => {
+    if (!active) return
+
+    setError(
+      cause instanceof SignInRequired
+        ? "Connectez-vous au portail pour consulter les résultats."
+        : userFacingError(
+            cause,
+            "Impossible de charger les résultats.",
+            { hideNetworkErrorWhenOffline: true }
+          )
+    )
+  }).finally(() => {
+    if (active) setLoading(false)
+  })
+
+  return () => {
+    active = false
+  }
+}, [reload])
 
   const visibleInterviews = useMemo(() => {
     const query = normalize(search).trim()
@@ -96,19 +205,59 @@ export default function InterviewResults() {
     })
   }, [interviews, search])
 
+  const visiblePhotoOnlyCandidates = useMemo(() => {
+  const query = normalize(search).trim()
+
+  const matchingCandidates = photoOnlyCandidates.filter(
+    (candidate) =>
+      !query ||
+      normalize(candidateFullName(candidate)).includes(query) ||
+      normalize(candidate.candidate_number ?? "").includes(query)
+  )
+
+  return [...matchingCandidates].sort((left, right) =>
+    candidateFullName(left).localeCompare(
+      candidateFullName(right),
+      "fr",
+      { sensitivity: "base" }
+    )
+  )
+}, [photoOnlyCandidates, search])
+
   return (
     <main className="min-h-screen bg-[#f3f6ef] px-4 py-7 text-[#24351e] sm:px-8 sm:py-10">
       <div className="mx-auto max-w-5xl">
         <Link to="/" className="text-sm font-black text-[#5d861b]">← Accueil</Link>
-        <header className="mt-3 mb-7">
-          <p className="text-sm font-black uppercase tracking-[0.14em] text-[#668f20]">Entrevues terminées</p>
-          <h1 className="mt-1 text-3xl font-black tracking-tight sm:text-5xl">Résultats des entrevues</h1>
-          <p className="mt-2 font-semibold text-[#64715f]">Sélectionnez un candidat pour consulter ses réponses.</p>
-          <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-[#687565]">
-            <span aria-hidden="true" className="text-[#668f20]">↓</span>
-            Meilleures notes en premier
-          </p>
-        </header>
+       <header className="mt-3 mb-7">
+  <p className="text-sm font-black uppercase tracking-[0.14em] text-[#668f20]">
+    Suivi des candidats
+  </p>
+
+  <h1 className="mt-1 text-3xl font-black tracking-tight sm:text-5xl">
+    Résultats des entrevues
+  </h1>
+
+  <p className="mt-2 font-semibold text-[#64715f]">
+    Consultez les résultats et les photos des candidats.
+  </p>
+
+  <div className="mt-3 flex flex-wrap gap-2">
+    <span className="rounded-full bg-[#e5efd9] px-3 py-1.5 text-sm font-bold text-[#486718]">
+      {interviews.length} entrevues terminées
+    </span>
+
+    <span className="rounded-full bg-white px-3 py-1.5 text-sm font-bold text-[#64715f]">
+      {photoOnlyCandidates.length} autres candidats photographiés
+    </span>
+  </div>
+
+  <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-[#687565]">
+    <span aria-hidden="true" className="text-[#668f20]">
+      ↓
+    </span>
+    Meilleures notes en premier
+  </p>
+</header>
 
         {!navigator.onLine && (
           <p role="status" className="mb-5 rounded-xl border border-[#c9d9bc] bg-[#edf3e7] px-4 py-3 font-bold text-[#486718]">
@@ -152,7 +301,8 @@ export default function InterviewResults() {
               Réessayer
             </button>
           </div>
-        ) : visibleInterviews.length === 0 ? (
+        ) : visibleInterviews.length === 0 &&
+    visiblePhotoOnlyCandidates.length === 0 ? (
           <p className="rounded-2xl border border-[#dbe5d4] bg-white p-8 text-center font-bold shadow-sm">
             {search ? "Aucune entrevue ne correspond à cette recherche." : "Aucune entrevue terminée."}
           </p>
@@ -199,6 +349,54 @@ export default function InterviewResults() {
                 <span aria-hidden="true" className="text-2xl font-black text-[#668f20] transition group-hover:translate-x-1">→</span>
               </Link>
             ))}
+            {visiblePhotoOnlyCandidates.map((candidate) => (
+  <Link
+    key={`photo-only-${candidate.id}`}
+    to={`/candidate-photos?candidateId=${candidate.id}`}
+    className="group flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
+  >
+    <CandidateFacePhoto
+      candidateId={candidate.id}
+      photoUrl={candidate.first_photo_url || undefined}
+      online={navigator.onLine}
+      label={`Photo de ${candidateFullName(candidate)}`}
+      className="h-20 w-20 shrink-0 rounded-xl"
+    />
+
+    <div className="min-w-0 flex-1">
+      <h2 className="wrap-break-word text-lg font-black leading-tight">
+        {candidateFullName(candidate)}
+      </h2>
+
+      <p className="mt-1 text-sm font-bold text-[#5d861b]">
+        {candidate.candidate_number
+          ? `Nº ${candidate.candidate_number}`
+          : "Numéro non disponible"}
+      </p>
+
+      <p className="mt-1 text-xs font-semibold text-[#7b8677]">
+        Entrevue non terminée
+      </p>
+    </div>
+
+    <div className="shrink-0 rounded-xl bg-[#f0f2ee] px-3 py-2 text-center text-[#64715f]">
+      <span className="block text-[0.65rem] font-black uppercase tracking-wide">
+        Note
+      </span>
+
+      <span className="block text-lg font-black leading-tight">
+        —
+      </span>
+    </div>
+
+    <span
+      aria-hidden="true"
+      className="text-2xl font-black text-[#668f20] transition group-hover:translate-x-1"
+    >
+      →
+    </span>
+  </Link>
+))}
           </section>
         )}
       </div>
