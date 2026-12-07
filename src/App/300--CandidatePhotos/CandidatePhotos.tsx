@@ -646,7 +646,7 @@ export default function CandidatePhotos() {
             {online && gallery?.error && <p role="status" className="mb-4 text-sm text-[#64715f]">Impossible de charger les photos enregistrées sur le serveur.</p>}
             {!online && hasServerPhotos && savedPhotos.length === 0 && <p className="mb-4 text-sm text-[#64715f]">Les photos du serveur seront disponibles une fois en ligne.</p>}
 
-            <div className="grid min-h-44 grid-cols-2 gap-3">
+            <div className="grid min-h-44 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {photoLabels.map((label, index) => {
                 const tile = displayedPhotoTiles[index]
                 const savedPhoto = tile?.kind === "saved" ? tile.saved : undefined
@@ -808,7 +808,7 @@ function PhotoPreview({
             src={url}
             alt={label}
             loading={onRemove ? undefined : "lazy"}
-            className="h-44 w-full object-cover object-top"
+            className="h-44 w-full object-cover object-center"
           />
 
           <span className="absolute bottom-2 right-2 grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white">
