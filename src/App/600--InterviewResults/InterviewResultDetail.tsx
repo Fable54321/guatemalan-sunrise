@@ -132,7 +132,7 @@ export default function InterviewResultDetail() {
             />
             <div className="min-w-0">
               <p className="text-sm font-black uppercase tracking-[0.12em] text-[#668f20]">Entrevue terminée</p>
-              <h1 className="mt-1 break-words text-2xl font-black leading-tight sm:text-4xl">{header.candidateName}</h1>
+              <h1 className="mt-1 wrap-break-word text-2xl font-black leading-tight sm:text-4xl">{header.candidateName}</h1>
               <p className="mt-2 font-bold text-[#64715f]">
                 {header.candidateNumber ? `Nº ${header.candidateNumber}` : "Numéro non disponible"}
               </p>

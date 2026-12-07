@@ -173,7 +173,7 @@ export default function InterviewResults() {
                   className="h-20 w-20 shrink-0 rounded-xl"
                 />
                 <div className="min-w-0 flex-1">
-                  <h2 className="break-words text-lg font-black leading-tight">{interview.candidateName}</h2>
+                  <h2 className="wrap-break-word text-lg font-black leading-tight">{interview.candidateName}</h2>
                   <p className="mt-1 text-sm font-bold text-[#5d861b]">
                     {interview.candidateNumber ? `Nº ${interview.candidateNumber}` : "Numéro non disponible"}
                   </p>
