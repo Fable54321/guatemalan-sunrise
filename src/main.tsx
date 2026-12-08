@@ -48,7 +48,7 @@ const router = createBrowserRouter(
           element: <CandidateNotes />
         },
         {
-          path: "interview-results",
+          path: "resultats",
           element: <InterviewResults />
         },
         {

@@ -44,7 +44,7 @@ export default function InterviewResults() {
   const [interviews, setInterviews] = useState<ScoredInterviewSummary[]>([])
   const [incompleteInterviews, setIncompleteInterviews] =
     useState<IncompleteInterviewSummary[]>([])
-  const [showIncomplete, setShowIncomplete] = useState(false)
+  const [showIncomplete] = useState(false)
   const [search, setSearch] = useState("")
   const [loading, setLoading] = useState(true)
   const [incompleteLoading, setIncompleteLoading] = useState(true)
@@ -323,7 +323,7 @@ useEffect(() => {
   </p>
 
   <div className="mt-4 flex flex-wrap gap-2">
-    <button
+    {/* <button
       type="button"
       aria-pressed={showIncomplete}
       onClick={() => setShowIncomplete((value) => !value)}
@@ -332,7 +332,7 @@ useEffect(() => {
       {showIncomplete
         ? "Voir les résultats"
         : `Voir entrevues incomplètes${incompleteLoading ? "…" : ` (${incompleteInterviewsWithoutPhoto.length})`}`}
-    </button>
+    </button> */}
     <Link
       to="/recovery-inbox"
       className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#b9cf9f] bg-white px-5 py-3 text-sm font-black text-[#416414] shadow-sm"
