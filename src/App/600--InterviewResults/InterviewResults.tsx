@@ -398,9 +398,11 @@ useEffect(() => {
         ) : showIncomplete ? (
           <section aria-label="Entrevues incomplètes" className="grid gap-3 sm:grid-cols-2">
             {visibleIncompleteInterviews.map((interview) => (
-              <article
+              <Link
                 key={interview.id}
-                className="flex items-center gap-4 rounded-2xl border border-[#ead7a7] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)]"
+                to={`/interview-results/${encodeURIComponent(interview.id)}`}
+                state={{ interview }}
+                className="group flex items-center gap-4 rounded-2xl border border-[#ead7a7] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#d7b85e] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
               >
                 <CandidateFacePhoto
                   candidateId={interview.candidateId}
@@ -442,7 +444,8 @@ useEffect(() => {
                     {interview.sectionCodes.length}/3
                   </span>
                 </div>
-              </article>
+                <span aria-hidden="true" className="text-2xl font-black text-[#9a741d] transition group-hover:translate-x-1">→</span>
+              </Link>
             ))}
           </section>
         ) : (

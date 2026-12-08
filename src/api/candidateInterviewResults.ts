@@ -353,18 +353,21 @@ function normalizeAnswers(interview: JsonRecord, form: InterviewFormDefinition |
 }
 
 async function fetchCompletedInterview(id: string) {
+  const detailPaths = /^incomplete-\d+$/.test(id)
+    ? [`/candidate-interviews/incomplete/${encodeURIComponent(id)}`]
+    : [
+        `/candidate-interviews/results/${encodeURIComponent(id)}`,
+        `/candidate-interviews/${encodeURIComponent(id)}`,
+        `/candidate-interviews/completed/${encodeURIComponent(id)}`,
+      ]
   const [response, form] = await Promise.all([
-    requestFirst([
-      `/candidate-interviews/results/${encodeURIComponent(id)}`,
-      `/candidate-interviews/${encodeURIComponent(id)}`,
-      `/candidate-interviews/completed/${encodeURIComponent(id)}`,
-    ]),
+    requestFirst(detailPaths),
     getLocalInterviewFormDefinition().catch(() => null),
   ])
   const payload = await response.json() as unknown
   const interview = unwrapInterview(payload)
   const summary = summaryFrom(interview)
-  if (!summary || summary.sectionCodes.length < 3) throw new Error("Cette entrevue n’est pas encore complète.")
+  if (!summary || summary.sectionCodes.length === 0) throw new Error("Cette entrevue ne contient aucune section.")
   if (photoPredatesLastPurge(summary.completedAt ?? "")) throw new Error("Cette entrevue a été effacée de cette tablette.")
 
   const result = {
@@ -475,7 +478,7 @@ export async function getCompletedInterview(id: string): Promise<CompletedInterv
     return (await mergeLocalDecisions([await fetchCompletedInterviewOnce(id)]))[0]
   } catch (error) {
     const cached = await getCachedCompletedInterview(id).catch(() => null)
-    if ((cached?.sectionCodes?.length ?? 0) >= 3) {
+    if ((cached?.sectionCodes?.length ?? 0) > 0) {
       return (await mergeLocalDecisions([cached as CompletedInterviewDetail]))[0]
     }
     const nearby = await getCompleteNearbyInterview(id).catch(() => null)

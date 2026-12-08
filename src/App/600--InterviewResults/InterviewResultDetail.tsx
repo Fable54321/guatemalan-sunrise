@@ -93,6 +93,7 @@ export default function InterviewResultDetail() {
   }, [interview]);
 
   const header = interview ?? summary;
+  const isComplete = (header?.sectionCodes.length ?? 0) >= 3;
 
   const persistDecision = async () => {
     if (!interview?.candidateId || !decision || savingDecision) return;
@@ -179,7 +180,9 @@ export default function InterviewResultDetail() {
             </Link>
             <div className="min-w-0">
               <p className="text-sm font-black uppercase tracking-[0.12em] text-[#668f20]">
-                Entrevue terminée
+                {isComplete
+                  ? "Entrevue terminée"
+                  : `Entrevue incomplète · ${header.sectionCodes.length}/3 sections`}
               </p>
               <h1 className="mt-1 wrap-break-word text-2xl font-black leading-tight sm:text-4xl">
                 {header.candidateName}
@@ -231,7 +234,9 @@ export default function InterviewResultDetail() {
           </div>
         ) : interview ? (
           <div className="mt-6 space-y-6">
-            <section className="rounded-2xl border border-[#cfdcc5] bg-white p-5 shadow-sm sm:p-6">
+         
+            {isComplete && (
+              <section className="rounded-2xl border border-[#cfdcc5] bg-white p-5 shadow-sm sm:p-6">
               <fieldset>
                 <legend className="text-xl font-black">
                   {"D\u00e9cision"}
@@ -334,7 +339,8 @@ export default function InterviewResultDetail() {
                   </p>
                 )}
               </div>
-            </section>
+              </section>
+            )}
 
             {interview.generalInformationComment && (
               <section className="rounded-2xl border border-[#cfdcc5] bg-[#f8fbf5] p-5 sm:p-6">
