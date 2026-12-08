@@ -10,7 +10,11 @@ import {
 } from "../../api/candidateInterviewResults"
 import { SignInRequired } from "../../api/recruitmentSession"
 import { getCachedCandidateRoster } from "../../offline/interviewDb"
-import { candidateFullName } from "../../api/candidateRoster"
+import {
+  candidateFullName,
+  getCandidateRoster,
+  type RosterCandidate,
+} from "../../api/candidateRoster"
 import CandidateFacePhoto from "../CandidateFacePhoto"
 import { subscribeToNearbyInterviews } from "../../offline/nearbyInterviewDb"
 import { subscribeToCandidateDecisions } from "../../offline/candidateDecisionDb"
@@ -21,8 +25,6 @@ import {
 } from "../../offline/candidatePhotoDb"
 
 import { listArchivedCandidatePhotoBatches } from "../../native/nativeArchive"
-import type { RosterCandidate } from "../../api/candidateRoster"
-
 const normalize = (value: string) => value
   .normalize("NFD")
   .replace(/\p{Diacritic}/gu, "")
@@ -97,7 +99,12 @@ useEffect(() => {
 
   void Promise.all([
     getCompletedInterviews(),
-    getCachedCandidateRoster().catch(() => null),
+    // The server roster exposes candidate_pictures through first_photo_url.
+    // Prefer it so a completed upload cannot disappear when its local queue
+    // entry is removed; retain the cached roster as the offline fallback.
+    getCandidateRoster().catch(() =>
+      getCachedCandidateRoster().catch(() => null)
+    ),
     getPendingCandidatePhotos().catch(() => []),
   ]).then(async ([results, roster, pendingPhotos]) => {
     if (!active) return
