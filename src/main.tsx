@@ -56,7 +56,7 @@ const router = createBrowserRouter(
           element: <InterviewResultDetail />
         },
         {
-          path: "recovery-upload",
+          path: "envoi",
           element: <RecoveryUpload />
         },
         {
