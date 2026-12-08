@@ -1,11 +1,10 @@
 import { useRef, useState, type ChangeEvent } from "react"
 import { Link } from "react-router-dom"
 import { sendRecoveryArchive } from "../../api/recoveryUploads"
-import { SignInRequired } from "../../api/recruitmentSession"
 import { userFacingError } from "../../utils/userFacingError"
-import RecoverySignIn from "./RecoverySignIn"
 
 const RECOVERY_FOLDER_NAMES = new Set(["recrutement vegibec", "vegibecrecruitment"])
+const NUMBERED_RECOVERY_FOLDER = /^(?:recrutement vegibec|vegibecrecruitment)-\d+$/
 const MAX_ARCHIVE_BYTES = 250 * 1024 * 1024
 const MAX_ARCHIVE_FILES = 5000
 
@@ -30,7 +29,10 @@ type PickerWindow = Window & {
 type RecoveryFile = { file: File; path: string }
 
 const normalizedFolderName = (value: string) => value.trim().toLocaleLowerCase()
-const isRecoveryFolder = (value: string) => RECOVERY_FOLDER_NAMES.has(normalizedFolderName(value))
+const isRecoveryFolder = (value: string) => {
+  const normalized = normalizedFolderName(value)
+  return RECOVERY_FOLDER_NAMES.has(normalized) || NUMBERED_RECOVERY_FOLDER.test(normalized)
+}
 
 async function findRecoveryDirectory(
   directory: PickerDirectoryEntry,
@@ -121,7 +123,6 @@ export default function RecoveryUpload() {
   const [phase, setPhase] = useState("")
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
-  const [showSignIn, setShowSignIn] = useState(false)
 
   function acceptFiles(selected: RecoveryFile[]) {
     const size = validateRecoveryFiles(selected)
@@ -210,10 +211,8 @@ export default function RecoveryUpload() {
       setClientUploadId("")
       setProgress(100)
       setPhase("")
-      setShowSignIn(false)
       setMessage("Le dossier a été envoyé à Vegibec. Vous pouvez fermer cette page.")
     } catch (cause) {
-      if (cause instanceof SignInRequired) setShowSignIn(true)
       setError(userFacingError(cause, "Le dossier n’a pas pu être envoyé."))
     } finally {
       setSending(false)
@@ -303,16 +302,6 @@ export default function RecoveryUpload() {
           {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 font-bold text-red-800">{error}</p>}
           {message && <p role="status" className="mt-4 rounded-xl bg-[#e5efd9] px-4 py-3 font-black text-[#416414]">{message}</p>}
         </section>
-
-        {showSignIn && (
-          <RecoverySignIn
-            onSignedIn={() => {
-              setShowSignIn(false)
-              setError("")
-              setMessage("Connexion réussie. Appuyez de nouveau sur « Envoyer à Vegibec ».")
-            }}
-          />
-        )}
       </div>
     </main>
   )

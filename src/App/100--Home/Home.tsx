@@ -119,6 +119,12 @@ const Home = () => {
 
             <div className="grid gap-3  sm:grid-cols-2">
               <Link
+                to="/recovery-upload"
+                className="rounded-2xl border border-[#b9cf9f] bg-[#eef5e7] px-5 py-4 text-center text-[1.15rem] font-black text-[#416414] shadow-sm sm:col-span-2"
+              >
+                Envoyer les archives de cette tablette
+              </Link>
+              <Link
                 to="/interview-results"
                 className="rounded-2xl border text-[1.35rem] border-[#dbe5d4] bg-white px-5 py-4 text-center font-black text-[#35482e] shadow-sm sm:col-span-2"
               >
