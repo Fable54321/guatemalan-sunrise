@@ -182,7 +182,7 @@ export default function InterviewResultDetail() {
               <p className="text-sm font-black uppercase tracking-[0.12em] text-[#668f20]">
                 {isComplete
                   ? "Entrevue terminée"
-                  : `Entrevue incomplète · ${header.sectionCodes.length}/3 sections`}
+                  : `Résultat du candidat · ${header.sectionCodes.length}/3 sections reçues`}
               </p>
               <h1 className="mt-1 wrap-break-word text-2xl font-black leading-tight sm:text-4xl">
                 {header.candidateName}
