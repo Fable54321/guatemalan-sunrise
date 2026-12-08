@@ -119,7 +119,7 @@ const Home = () => {
 
             <div className="grid gap-3  sm:grid-cols-2">
               <Link
-                to="/recovery-upload"
+                to="/envoi"
                 className="rounded-2xl border border-[#b9cf9f] bg-[#eef5e7] px-5 py-4 text-center text-[1.15rem] font-black text-[#416414] shadow-sm sm:col-span-2"
               >
                 Envoyer les archives de cette tablette
