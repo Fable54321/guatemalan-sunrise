@@ -266,7 +266,10 @@ export function pumpNearbyPhotos() {
     const completeCandidateIds = new Set([...markersByCandidate]
       .filter(([, codes]) => [...requiredCodes].every((code) => codes.has(code)))
       .map(([candidateId]) => candidateId))
-    const eligibleSections = sections.filter((section) => completeCandidateIds.has(section.candidateId))
+    // Each interviewer completes a section independently. Relay the full section
+    // immediately so any connected online tablet can upload it to the server;
+    // waiting for every section here leaves partial interviews stranded locally.
+    const eligibleSections = sections
     const eligibleDecisions = decisions.filter((decision) => completeCandidateIds.has(decision.candidateId))
     const eligibleCandidatePhotoUploads = candidatePhotoUploads.filter((upload) => !photoPredatesLastPurge(upload.createdAt))
     const recordKeys = [
