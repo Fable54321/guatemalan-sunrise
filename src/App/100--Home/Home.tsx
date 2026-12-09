@@ -125,7 +125,7 @@ const Home = () => {
                 Envoyer les archives de cette tablette
               </Link>
               <Link
-                to="/interview-results"
+                to="/resultats"
                 className="rounded-2xl border text-[1.35rem] border-[#dbe5d4] bg-white px-5 py-4 text-center font-black text-[#35482e] shadow-sm sm:col-span-2"
               >
                 Résultats des entrevues
