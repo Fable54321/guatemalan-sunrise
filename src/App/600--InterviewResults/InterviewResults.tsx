@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react"
-import { Link } from "react-router-dom"
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   getCompletedInterview,
   getCompletedInterviews,
@@ -7,324 +7,353 @@ import {
   overallInterviewScore,
   type CompletedInterviewSummary,
   type IncompleteInterviewSummary,
-} from "../../api/candidateInterviewResults"
-import { SignInRequired } from "../../api/recruitmentSession"
-import { getCachedCandidateRoster } from "../../offline/interviewDb"
+} from "../../api/candidateInterviewResults";
+import { SignInRequired } from "../../api/recruitmentSession";
+import { getCachedCandidateRoster } from "../../offline/interviewDb";
 import {
   candidateFullName,
   getCandidateResultsRoster,
   type RosterCandidate,
-} from "../../api/candidateRoster"
-import CandidateFacePhoto from "../CandidateFacePhoto"
-import { subscribeToNearbyInterviews } from "../../offline/nearbyInterviewDb"
-import { subscribeToCandidateDecisions } from "../../offline/candidateDecisionDb"
-import { userFacingError } from "../../utils/userFacingError"
+} from "../../api/candidateRoster";
+import CandidateFacePhoto from "../CandidateFacePhoto";
+import { subscribeToNearbyInterviews } from "../../offline/nearbyInterviewDb";
+import { subscribeToCandidateDecisions } from "../../offline/candidateDecisionDb";
+import { userFacingError } from "../../utils/userFacingError";
 import {
   getPendingCandidatePhotos,
   subscribeToPendingCandidatePhotos,
-} from "../../offline/candidatePhotoDb"
+} from "../../offline/candidatePhotoDb";
 
-import { listArchivedCandidatePhotoBatches } from "../../native/nativeArchive"
-const normalize = (value: string) => value
-  .normalize("NFD")
-  .replace(/\p{Diacritic}/gu, "")
-  .toLocaleLowerCase()
+import { listArchivedCandidatePhotoBatches } from "../../native/nativeArchive";
+const normalize = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLocaleLowerCase();
 
 type ScoredInterviewSummary = CompletedInterviewSummary & {
-  overallScore?: number | null
-}
+  overallScore?: number | null;
+};
 
 const sectionLabels: Record<string, string> = {
   pascal: "Pascal",
   giovanna: "Giovanna",
   walter: "Walter",
-}
+};
 
 export default function InterviewResults() {
-  const [interviews, setInterviews] = useState<ScoredInterviewSummary[]>([])
-  const [incompleteInterviews, setIncompleteInterviews] =
-    useState<IncompleteInterviewSummary[]>([])
-  const [showIncomplete] = useState(false)
-  const [search, setSearch] = useState("")
-  const [loading, setLoading] = useState(true)
-  const [incompleteLoading, setIncompleteLoading] = useState(true)
-  const [error, setError] = useState("")
-  const [incompleteError, setIncompleteError] = useState("")
-  const [reload, setReload] = useState(0)
-  const [photoOnlyCandidates, setPhotoOnlyCandidates] =
-  useState<RosterCandidate[]>([])
+  const [interviews, setInterviews] = useState<ScoredInterviewSummary[]>([]);
+  const [incompleteInterviews, setIncompleteInterviews] = useState<
+    IncompleteInterviewSummary[]
+  >([]);
+  const [showIncomplete] = useState(false);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [incompleteLoading, setIncompleteLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [incompleteError, setIncompleteError] = useState("");
+  const [reload, setReload] = useState(0);
+  const [photoOnlyCandidates, setPhotoOnlyCandidates] = useState<
+    RosterCandidate[]
+  >([]);
 
-useEffect(() => {
-  const unsubscribes = [
-    subscribeToNearbyInterviews(() =>
-      setReload((value) => value + 1)
-    ),
-    subscribeToCandidateDecisions(() =>
-      setReload((value) => value + 1)
-    ),
-    subscribeToPendingCandidatePhotos(() =>
-      setReload((value) => value + 1)
-    ),
-  ]
 
-  return () => {
-    unsubscribes.forEach((unsubscribe) => unsubscribe())
-  }
-}, [])
 
-useEffect(() => {
-  let active = true
 
-  void getIncompleteInterviews()
-    .then((results) => {
-      if (!active) return
-      setIncompleteInterviews(results)
-      setIncompleteError("")
-    })
-    .catch((cause) => {
-      if (!active) return
-      setIncompleteError(
-        cause instanceof SignInRequired
-          ? "Connectez-vous au portail pour consulter les entrevues incomplètes."
-          : userFacingError(
-              cause,
-              "Impossible de charger les entrevues incomplètes.",
-              { hideNetworkErrorWhenOffline: true }
-            )
-      )
-    })
-    .finally(() => {
-      if (active) setIncompleteLoading(false)
-    })
+  useEffect(() => {
+    const unsubscribes = [
+      subscribeToNearbyInterviews(() => setReload((value) => value + 1)),
+      subscribeToCandidateDecisions(() => setReload((value) => value + 1)),
+      subscribeToPendingCandidatePhotos(() => setReload((value) => value + 1)),
+    ];
 
-  void Promise.all([
-    getCompletedInterviews(),
-    // The server roster exposes candidate_pictures through first_photo_url.
-    // Prefer it so a completed upload cannot disappear when its local queue
-    // entry is removed; retain the cached roster as the offline fallback.
-    getCandidateResultsRoster().catch(() =>
-      getCachedCandidateRoster().catch(() => null)
-    ),
-    getPendingCandidatePhotos().catch(() => []),
-  ]).then(async ([results, roster, pendingPhotos]) => {
-    if (!active) return
+    return () => {
+      unsubscribes.forEach((unsubscribe) => unsubscribe());
+    };
+  }, []);
 
-    const rosterById = new Map(
-      roster?.map((candidate) => [candidate.id, candidate]) ?? []
-    )
+  useEffect(() => {
+    let active = true;
 
-    const summaries = results.map((interview) => {
-      const candidate = interview.candidateId === undefined
-        ? undefined
-        : rosterById.get(interview.candidateId)
-
-      return {
-        ...interview,
-        candidateNumber:
-          interview.candidateNumber ||
-          candidate?.candidate_number ||
-          "",
-
-        candidateName:
-          interview.candidateName === "Candidat" && candidate
-            ? candidateFullName(candidate)
-            : interview.candidateName,
-
-        photoUrl:
-          interview.photoUrl ||
-          candidate?.first_photo_url ||
-          undefined,
-      }
-    })
-
-    setInterviews(summaries)
-
-    // Identify candidates who already have completed interviews.
-    const interviewedCandidateIds = new Set(
-      summaries
-        .map((interview) => interview.candidateId)
-        .filter((id) => id !== undefined)
-    )
-
-    // Identify candidates with locally pending pictures.
-    const pendingCandidateIds = new Set(
-      pendingPhotos
-        .filter((upload) => upload.photos.length > 0)
-        .map((upload) => upload.candidateId)
-        .filter((id) => id !== undefined)
-    )
-
-    // Keep the existing interview scoring logic.
-    for (const interview of summaries) {
-      void getCompletedInterview(interview.id)
-        .then((detail) =>
-          overallInterviewScore(detail.answers) ?? null
-        )
-        .catch(() => null)
-        .then((overallScore) => {
-          if (!active) return
-
-          setInterviews((current) =>
-            current.map((item) =>
-              item.id === interview.id
-                ? { ...item, overallScore }
-                : item
-            )
-          )
-        })
-    }
-
-    // Find candidates with pictures but no completed interview.
-    const candidatesWithoutInterview = (roster ?? []).filter(
-      (candidate) => !interviewedCandidateIds.has(candidate.id)
-    )
-
-    const candidatesWithPhotos = await Promise.all(
-      candidatesWithoutInterview.map(async (candidate) => {
-        // Picture already known by the server or cached roster.
-        if (candidate.first_photo_url) {
-          return candidate
-        }
-
-        // Picture waiting to be synchronized.
-        if (pendingCandidateIds.has(candidate.id)) {
-          return candidate
-        }
-
-        // Picture available in the tablet's native archive.
-        const batches = await listArchivedCandidatePhotoBatches(
-          candidate.id
-        ).catch(() => [])
-
-        if (batches.some((batch) => batch.urls.length > 0)) {
-          return candidate
-        }
-
-        return null
+    void getIncompleteInterviews()
+      .then((results) => {
+        if (!active) return;
+        setIncompleteInterviews(results);
+        setIncompleteError("");
       })
-    )
+      .catch((cause) => {
+        if (!active) return;
+        setIncompleteError(
+          cause instanceof SignInRequired
+            ? "Connectez-vous au portail pour consulter les entrevues incomplètes."
+            : userFacingError(
+                cause,
+                "Impossible de charger les entrevues incomplètes.",
+                { hideNetworkErrorWhenOffline: true },
+              ),
+        );
+      })
+      .finally(() => {
+        if (active) setIncompleteLoading(false);
+      });
 
-    if (!active) return
 
-    setPhotoOnlyCandidates(
-      candidatesWithPhotos.filter(
-        (candidate): candidate is RosterCandidate =>
-          candidate !== null
-      )
-    )
-  }).catch((cause) => {
-    if (!active) return
 
-    setError(
-      cause instanceof SignInRequired
-        ? "Connectez-vous au portail pour consulter les résultats."
-        : userFacingError(
-            cause,
-            "Impossible de charger les résultats.",
-            { hideNetworkErrorWhenOffline: true }
-          )
-    )
-  }).finally(() => {
-    if (active) setLoading(false)
-  })
 
-  return () => {
-    active = false
-  }
-}, [reload])
+    void Promise.all([
+      getCompletedInterviews(),
+      // The server roster exposes candidate_pictures through first_photo_url.
+      // Prefer it so a completed upload cannot disappear when its local queue
+      // entry is removed; retain the cached roster as the offline fallback.
+      getCandidateResultsRoster().catch(() =>
+        getCachedCandidateRoster().catch(() => null),
+      ),
+      getPendingCandidatePhotos().catch(() => []),
+    ])
+      .then(async ([results, roster, pendingPhotos]) => {
+        if (!active) return;
+
+        const rosterById = new Map(
+          roster?.map((candidate) => [candidate.id, candidate]) ?? [],
+        );
+
+        const summaries = results.map((interview) => {
+          const candidate =
+            interview.candidateId === undefined
+              ? undefined
+              : rosterById.get(interview.candidateId);
+
+          return {
+            ...interview,
+            candidateNumber:
+              interview.candidateNumber || candidate?.candidate_number || "",
+
+            candidateName:
+              interview.candidateName === "Candidat" && candidate
+                ? candidateFullName(candidate)
+                : interview.candidateName,
+
+            photoUrl:
+              interview.photoUrl || candidate?.first_photo_url || undefined,
+          };
+        });
+
+        setInterviews(summaries);
+
+        // Identify candidates who already have completed interviews.
+        const interviewedCandidateIds = new Set(
+          summaries
+            .map((interview) => interview.candidateId)
+            .filter((id) => id !== undefined),
+        );
+
+        // Identify candidates with locally pending pictures.
+        const pendingCandidateIds = new Set(
+          pendingPhotos
+            .filter((upload) => upload.photos.length > 0)
+            .map((upload) => upload.candidateId)
+            .filter((id) => id !== undefined),
+        );
+
+        // Keep the existing interview scoring logic.
+        for (const interview of summaries) {
+          void getCompletedInterview(interview.id)
+            .then((detail) => overallInterviewScore(detail.answers) ?? null)
+            .catch(() => null)
+            .then((overallScore) => {
+              if (!active) return;
+
+              setInterviews((current) =>
+                current.map((item) =>
+                  item.id === interview.id ? { ...item, overallScore } : item,
+                ),
+              );
+            });
+        }
+
+        // Find candidates with pictures but no completed interview.
+        const candidatesWithoutInterview = (roster ?? []).filter(
+          (candidate) => !interviewedCandidateIds.has(candidate.id),
+        );
+
+        const candidatesWithPhotos = await Promise.all(
+          candidatesWithoutInterview.map(async (candidate) => {
+            // Picture already known by the server or cached roster.
+            if (candidate.first_photo_url) {
+              return candidate;
+            }
+
+            // Picture waiting to be synchronized.
+            if (pendingCandidateIds.has(candidate.id)) {
+              return candidate;
+            }
+
+            // Picture available in the tablet's native archive.
+            const batches = await listArchivedCandidatePhotoBatches(
+              candidate.id,
+            ).catch(() => []);
+
+            if (batches.some((batch) => batch.urls.length > 0)) {
+              return candidate;
+            }
+
+            return null;
+          }),
+        );
+
+        if (!active) return;
+
+        setPhotoOnlyCandidates(
+          candidatesWithPhotos.filter(
+            (candidate): candidate is RosterCandidate => candidate !== null,
+          ),
+        );
+      })
+      .catch((cause) => {
+        if (!active) return;
+
+        setError(
+          cause instanceof SignInRequired
+            ? "Connectez-vous au portail pour consulter les résultats."
+            : userFacingError(cause, "Impossible de charger les résultats.", {
+                hideNetworkErrorWhenOffline: true,
+              }),
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [reload]);
 
   const visibleInterviews = useMemo(() => {
-    const query = normalize(search).trim()
-    const matchingInterviews = query ? interviews.filter((interview) =>
-      normalize(interview.candidateName).includes(query)
-      || normalize(interview.candidateNumber).includes(query),
-    ) : interviews
+    const query = normalize(search).trim();
+    const matchingInterviews = query
+      ? interviews.filter(
+          (interview) =>
+            normalize(interview.candidateName).includes(query) ||
+            normalize(interview.candidateNumber).includes(query),
+        )
+      : interviews;
 
     return [...matchingInterviews].sort((left, right) => {
-      const scoreDifference = (right.overallScore ?? -1) - (left.overallScore ?? -1)
-      if (scoreDifference !== 0) return scoreDifference
-      return (right.completedAt ?? "").localeCompare(left.completedAt ?? "")
-    })
-   
-  }, [interviews, search])
+      const scoreDifference =
+        (right.overallScore ?? -1) - (left.overallScore ?? -1);
+      if (scoreDifference !== 0) return scoreDifference;
+      return (right.completedAt ?? "").localeCompare(left.completedAt ?? "");
+    });
+  }, [interviews, search]);
 
   const photographedCandidateIds = useMemo(
     () => new Set(photoOnlyCandidates.map((candidate) => candidate.id)),
     [photoOnlyCandidates],
-  )
+  );
 
-  const incompleteByCandidateId = useMemo(() => new Map(
-    incompleteInterviews.flatMap((interview) => interview.candidateId === undefined
-      ? []
-      : [[interview.candidateId, interview] as const]),
-  ), [incompleteInterviews])
+  const incompleteByCandidateId = useMemo(
+    () =>
+      new Map(
+        incompleteInterviews.flatMap((interview) =>
+          interview.candidateId === undefined
+            ? []
+            : [[interview.candidateId, interview] as const],
+        ),
+      ),
+    [incompleteInterviews],
+  );
 
-  const incompleteInterviewsWithoutPhoto = useMemo(() => incompleteInterviews.filter((interview) =>
-    !interview.photoUrl
-    && (interview.candidateId === undefined || !photographedCandidateIds.has(interview.candidateId))),
-  [incompleteInterviews, photographedCandidateIds])
+  const incompleteInterviewsWithoutPhoto = useMemo(
+    () =>
+      incompleteInterviews.filter(
+        (interview) =>
+          !interview.photoUrl &&
+          (interview.candidateId === undefined ||
+            !photographedCandidateIds.has(interview.candidateId)),
+      ),
+    [incompleteInterviews, photographedCandidateIds],
+  );
 
-  const photographedIncompleteInterviewsWithoutRoster = useMemo(() => incompleteInterviews.filter((interview) =>
-    Boolean(interview.photoUrl)
-    && (interview.candidateId === undefined || !photographedCandidateIds.has(interview.candidateId))),
-  [incompleteInterviews, photographedCandidateIds])
+  const photographedIncompleteInterviewsWithoutRoster = useMemo(
+    () =>
+      incompleteInterviews.filter(
+        (interview) =>
+          Boolean(interview.photoUrl) &&
+          (interview.candidateId === undefined ||
+            !photographedCandidateIds.has(interview.candidateId)),
+      ),
+    [incompleteInterviews, photographedCandidateIds],
+  );
 
   const visibleIncompleteInterviews = useMemo(() => {
-    const query = normalize(search).trim()
-    const matchingInterviews = query ? incompleteInterviewsWithoutPhoto.filter((interview) =>
-      normalize(interview.candidateName).includes(query)
-      || normalize(interview.candidateNumber).includes(query),
-    ) : incompleteInterviewsWithoutPhoto
+    const query = normalize(search).trim();
+    const matchingInterviews = query
+      ? incompleteInterviewsWithoutPhoto.filter(
+          (interview) =>
+            normalize(interview.candidateName).includes(query) ||
+            normalize(interview.candidateNumber).includes(query),
+        )
+      : incompleteInterviewsWithoutPhoto;
 
     return [...matchingInterviews].sort((left, right) =>
-      (right.completedAt ?? "").localeCompare(left.completedAt ?? ""))
-  }, [incompleteInterviewsWithoutPhoto, search])
+      (right.completedAt ?? "").localeCompare(left.completedAt ?? ""),
+    );
+  }, [incompleteInterviewsWithoutPhoto, search]);
 
   const visiblePhotographedIncompleteInterviews = useMemo(() => {
-    const query = normalize(search).trim()
-    return photographedIncompleteInterviewsWithoutRoster.filter((interview) => !query
-      || normalize(interview.candidateName).includes(query)
-      || normalize(interview.candidateNumber).includes(query))
-  }, [photographedIncompleteInterviewsWithoutRoster, search])
+    const query = normalize(search).trim();
+    return photographedIncompleteInterviewsWithoutRoster.filter(
+      (interview) =>
+        !query ||
+        normalize(interview.candidateName).includes(query) ||
+        normalize(interview.candidateNumber).includes(query),
+    );
+  }, [photographedIncompleteInterviewsWithoutRoster, search]);
 
   const visiblePhotoOnlyCandidates = useMemo(() => {
-  const query = normalize(search).trim()
+    const query = normalize(search).trim();
 
-  const matchingCandidates = photoOnlyCandidates.filter(
-    (candidate) =>
-      !query ||
-      normalize(candidateFullName(candidate)).includes(query) ||
-      normalize(candidate.candidate_number ?? "").includes(query)
-  )
+    const matchingCandidates = photoOnlyCandidates.filter(
+      (candidate) =>
+        !query ||
+        normalize(candidateFullName(candidate)).includes(query) ||
+        normalize(candidate.candidate_number ?? "").includes(query),
+    );
 
-  return [...matchingCandidates].sort((left, right) =>
-    candidateFullName(left).localeCompare(
-      candidateFullName(right),
-      "fr",
-      { sensitivity: "base" }
-    )
-  )
-}, [photoOnlyCandidates, search])
+    return [...matchingCandidates].sort((left, right) =>
+      candidateFullName(left).localeCompare(candidateFullName(right), "fr", {
+        sensitivity: "base",
+      }),
+    );
+  }, [photoOnlyCandidates, search]);
+
+
+useEffect(() => {
+  console.log(incompleteInterviews.concat(visibleInterviews))
+} ,[incompleteInterviews, visibleInterviews])
 
   return (
     <main className="min-h-screen bg-[#f3f6ef] px-4 py-7 text-[#24351e] sm:px-8 sm:py-10">
       <div className="mx-auto max-w-5xl">
-        <Link to="/" className="text-sm font-black text-[#5d861b]">← Accueil</Link>
-       <header className="mt-3 mb-7">
-  <p className="text-sm font-black uppercase tracking-[0.14em] text-[#668f20]">
-    Suivi des candidats
-  </p>
+        <Link to="/" className="text-sm font-black text-[#5d861b]">
+          ← Accueil
+        </Link>
+        <header className="mt-3 mb-7">
+          <p className="text-sm font-black uppercase tracking-[0.14em] text-[#668f20]">
+            Suivi des candidats
+          </p>
 
-  <h1 className="mt-1 text-3xl font-black tracking-tight sm:text-5xl">
-    Résultats des entrevues
-  </h1>
+          <h1 className="mt-1 text-3xl font-black tracking-tight sm:text-5xl">
+            Résultats des entrevues
+          </h1>
 
-  <p className="mt-2 font-semibold text-[#64715f]">
-    Consultez les résultats et les photos des candidats.
-  </p>
+          <p className="mt-2 font-semibold text-[#64715f]">
+            Consultez les résultats et les photos des candidats.
+          </p>
 
-  <div className="mt-4 flex flex-wrap gap-2">
-    {/* <button
+          <div className="mt-4 flex flex-wrap gap-2">
+            {/* <button
       type="button"
       aria-pressed={showIncomplete}
       onClick={() => setShowIncomplete((value) => !value)}
@@ -334,48 +363,60 @@ useEffect(() => {
         ? "Voir les résultats"
         : `Voir entrevues incomplètes${incompleteLoading ? "…" : ` (${incompleteInterviewsWithoutPhoto.length})`}`}
     </button> */}
-    <Link
-      to="/recovery-inbox"
-      className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#b9cf9f] bg-white px-5 py-3 text-sm font-black text-[#416414] shadow-sm"
-    >
-      Archives reçues
-    </Link>
-  </div>
+            <Link
+              to="/recovery-inbox"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#b9cf9f] bg-white px-5 py-3 text-sm font-black text-[#416414] shadow-sm"
+            >
+              Archives reçues
+            </Link>
+          </div>
 
-  <div className="mt-3 flex flex-wrap gap-2">
-    {showIncomplete ? (
-      <span className="rounded-full bg-[#fff1cf] px-3 py-1.5 text-sm font-bold text-[#76550b]">
-        {incompleteInterviewsWithoutPhoto.length} entrevues incomplètes
-      </span>
-    ) : (
-      <>
-        <span className="rounded-full bg-[#e5efd9] px-3 py-1.5 text-sm font-bold text-[#486718]">
-          {visibleInterviews.length + incompleteInterviews.length} candidats affichés.
-        </span>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {showIncomplete ? (
+              <span className="rounded-full bg-[#fff1cf] px-3 py-1.5 text-sm font-bold text-[#76550b]">
+                {incompleteInterviewsWithoutPhoto.length} entrevues incomplètes
+              </span>
+            ) : (
+              <>
+                <span className="rounded-full bg-[#e5efd9] px-3 py-1.5 text-sm font-bold text-[#486718]">
+                  {visibleInterviews.length + incompleteInterviews.length}{" "}
+                  candidats affichés.
+                </span>
+              </>
+            )}
+          </div>
 
-        
-      </>
-    )}
-  </div>
-
-  {!showIncomplete && <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-[#687565]">
-    <span aria-hidden="true" className="text-[#668f20]">
-      ↓
-    </span>
-    Meilleures notes en premier
-  </p>}
-</header>
+          {!showIncomplete && (
+            <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-[#687565]">
+              <span aria-hidden="true" className="text-[#668f20]">
+                ↓
+              </span>
+              Meilleures notes en premier
+            </p>
+          )}
+        </header>
 
         {!navigator.onLine && (
-          <p role="status" className="mb-5 rounded-xl border border-[#c9d9bc] bg-[#edf3e7] px-4 py-3 font-bold text-[#486718]">
-            Mode hors ligne : les résultats enregistrés sur cette tablette restent disponibles.
+          <p
+            role="status"
+            className="mb-5 rounded-xl border border-[#c9d9bc] bg-[#edf3e7] px-4 py-3 font-bold text-[#486718]"
+          >
+            Mode hors ligne : les résultats enregistrés sur cette tablette
+            restent disponibles.
           </p>
         )}
 
         <label className="mb-7 block">
           <span className="sr-only">Rechercher par nom ou numéro</span>
           <div className="flex items-center gap-3 rounded-2xl border border-[#cfddc5] bg-white px-4 shadow-sm focus-within:border-[#668f20] focus-within:ring-4 focus-within:ring-[#668f20]/15">
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[#668f20]" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="h-5 w-5 shrink-0 text-[#668f20]"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
               <circle cx="11" cy="11" r="7" />
               <path d="m16 16 4 4" strokeLinecap="round" />
             </svg>
@@ -401,22 +442,24 @@ useEffect(() => {
             <button
               type="button"
               onClick={() => {
-                setLoading(true)
-                setError("")
-                setIncompleteLoading(true)
-                setIncompleteError("")
-                setReload((value) => value + 1)
+                setLoading(true);
+                setError("");
+                setIncompleteLoading(true);
+                setIncompleteError("");
+                setReload((value) => value + 1);
               }}
               className="mt-4 rounded-xl bg-[#4f7818] px-5 py-3 text-sm font-black text-white"
             >
               Réessayer
             </button>
           </div>
-        ) : (showIncomplete
-          ? visibleIncompleteInterviews.length === 0
-          : visibleInterviews.length === 0
-            && visiblePhotoOnlyCandidates.length === 0
-            && visiblePhotographedIncompleteInterviews.length === 0) ? (
+        ) : (
+            showIncomplete
+              ? visibleIncompleteInterviews.length === 0
+              : visibleInterviews.length === 0 &&
+                visiblePhotoOnlyCandidates.length === 0 &&
+                visiblePhotographedIncompleteInterviews.length === 0
+          ) ? (
           <p className="rounded-2xl border border-[#dbe5d4] bg-white p-8 text-center font-bold shadow-sm">
             {search
               ? "Aucune entrevue ne correspond à cette recherche."
@@ -425,7 +468,10 @@ useEffect(() => {
                 : "Aucun résultat disponible."}
           </p>
         ) : showIncomplete ? (
-          <section aria-label="Entrevues incomplètes" className="grid gap-3 sm:grid-cols-2">
+          <section
+            aria-label="Entrevues incomplètes"
+            className="grid gap-3 sm:grid-cols-2"
+          >
             {visibleIncompleteInterviews.map((interview) => (
               <Link
                 key={interview.id}
@@ -463,22 +509,35 @@ useEffect(() => {
                   </div>
                   {interview.completedAt && (
                     <p className="mt-2 text-xs font-semibold text-[#7b8677]">
-                      Dernière section reçue le {new Date(interview.completedAt).toLocaleDateString("fr-CA")}
+                      Dernière section reçue le{" "}
+                      {new Date(interview.completedAt).toLocaleDateString(
+                        "fr-CA",
+                      )}
                     </p>
                   )}
                 </div>
                 <div className="shrink-0 rounded-xl bg-[#fff7e4] px-3 py-2 text-center text-[#76550b]">
-                  <span className="block text-[0.65rem] font-black uppercase tracking-wide">Sections</span>
+                  <span className="block text-[0.65rem] font-black uppercase tracking-wide">
+                    Sections
+                  </span>
                   <span className="block text-lg font-black leading-tight">
                     {interview.sectionCodes.length}/3
                   </span>
                 </div>
-                <span aria-hidden="true" className="text-2xl font-black text-[#9a741d] transition group-hover:translate-x-1">→</span>
+                <span
+                  aria-hidden="true"
+                  className="text-2xl font-black text-[#9a741d] transition group-hover:translate-x-1"
+                >
+                  →
+                </span>
               </Link>
             ))}
           </section>
         ) : (
-          <section aria-label="Résultats des candidats" className="grid gap-3 sm:grid-cols-2">
+          <section
+            aria-label="Résultats des candidats"
+            className="grid gap-3 sm:grid-cols-2"
+          >
             {visibleInterviews.map((interview) => (
               <Link
                 key={interview.id}
@@ -494,30 +553,49 @@ useEffect(() => {
                   className="h-20 w-20 shrink-0 rounded-xl"
                 />
                 <div className="min-w-0 flex-1">
-                  <h2 className="wrap-break-word text-lg font-black leading-tight">{interview.candidateName}</h2>
+                  <h2 className="wrap-break-word text-lg font-black leading-tight">
+                    {interview.candidateName}
+                  </h2>
                   <p className="mt-1 text-sm font-bold text-[#5d861b]">
-                    {interview.candidateNumber ? `Nº ${interview.candidateNumber}` : "Numéro non disponible"}
+                    {interview.candidateNumber
+                      ? `Nº ${interview.candidateNumber}`
+                      : "Numéro non disponible"}
                   </p>
                   {interview.completedAt && (
                     <p className="mt-1 text-xs font-semibold text-[#7b8677]">
-                      Terminée le {new Date(interview.completedAt).toLocaleDateString("fr-CA")}
+                      Terminée le{" "}
+                      {new Date(interview.completedAt).toLocaleDateString(
+                        "fr-CA",
+                      )}
                     </p>
                   )}
                 </div>
                 {interview.overallScore !== undefined && (
                   <div
                     className="shrink-0 rounded-xl bg-[#eef6df] px-3 py-2 text-center text-[#416414]"
-                    aria-label={interview.overallScore === null
-                      ? "Note non disponible"
-                      : `Note de ${interview.overallScore} sur 100`}
+                    aria-label={
+                      interview.overallScore === null
+                        ? "Note non disponible"
+                        : `Note de ${interview.overallScore} sur 100`
+                    }
                   >
-                    <span className="block text-[0.65rem] font-black uppercase tracking-wide">Note</span>
+                    <span className="block text-[0.65rem] font-black uppercase tracking-wide">
+                      Note
+                    </span>
                     <span className="block text-lg font-black leading-tight">
-                      {interview.overallScore === null ? "—" : interview.overallScore}<span className="text-xs">/100</span>
+                      {interview.overallScore === null
+                        ? "—"
+                        : interview.overallScore}
+                      <span className="text-xs">/100</span>
                     </span>
                   </div>
                 )}
-                <span aria-hidden="true" className="text-2xl font-black text-[#668f20] transition group-hover:translate-x-1">→</span>
+                <span
+                  aria-hidden="true"
+                  className="text-2xl font-black text-[#668f20] transition group-hover:translate-x-1"
+                >
+                  →
+                </span>
               </Link>
             ))}
             {visiblePhotographedIncompleteInterviews.map((interview) => (
@@ -535,34 +613,64 @@ useEffect(() => {
                   className="h-20 w-20 shrink-0 rounded-xl"
                 />
                 <div className="min-w-0 flex-1">
-                  <h2 className="wrap-break-word text-lg font-black leading-tight">{interview.candidateName}</h2>
+                  <h2 className="wrap-break-word text-lg font-black leading-tight">
+                    {interview.candidateName}
+                  </h2>
                   <p className="mt-1 text-sm font-bold text-[#5d861b]">
-                    {interview.candidateNumber ? `Nº ${interview.candidateNumber}` : "Numéro non disponible"}
+                    {interview.candidateNumber
+                      ? `Nº ${interview.candidateNumber}`
+                      : "Numéro non disponible"}
                   </p>
                   <p className="mt-1 text-xs font-semibold text-[#7b8677]">
-                    {interview.sectionCodes.map((code) => sectionLabels[code] ?? code).join(" · ")}
+                    {interview.sectionCodes
+                      .map((code) => sectionLabels[code] ?? code)
+                      .join(" · ")}
                   </p>
                 </div>
                 <div className="shrink-0 rounded-xl bg-[#f0f2ee] px-3 py-2 text-center text-[#64715f]">
-                  <span className="block text-[0.65rem] font-black uppercase tracking-wide">Sections</span>
-                  <span className="block text-lg font-black leading-tight">{interview.sectionCodes.length}/3</span>
+                  <span className="block text-[0.65rem] font-black uppercase tracking-wide">
+                    Sections
+                  </span>
+                  <span className="block text-lg font-black leading-tight">
+                    {interview.sectionCodes.length}/3
+                  </span>
                 </div>
-                <span aria-hidden="true" className="text-2xl font-black text-[#668f20] transition group-hover:translate-x-1">→</span>
+                <span
+                  aria-hidden="true"
+                  className="text-2xl font-black text-[#668f20] transition group-hover:translate-x-1"
+                >
+                  →
+                </span>
               </Link>
             ))}
             {visiblePhotoOnlyCandidates.map((candidate) => {
-              const partialInterview = incompleteByCandidateId.get(candidate.id)
-              const candidateName = candidateFullName(candidate)
-              const photoUrl = partialInterview?.photoUrl || candidate.first_photo_url || undefined
+              const partialInterview = incompleteByCandidateId.get(
+                candidate.id,
+              );
+              const candidateName = candidateFullName(candidate);
+              const photoUrl =
+                partialInterview?.photoUrl ||
+                candidate.first_photo_url ||
+                undefined;
               return (
                 <Link
                   key={`photo-only-${candidate.id}`}
-                  to={partialInterview
-                    ? `/interview-results/${encodeURIComponent(partialInterview.id)}`
-                    : `/candidate-photos?candidateId=${candidate.id}`}
-                  state={partialInterview ? {
-                    interview: { ...partialInterview, candidateName, photoUrl },
-                  } : undefined}
+                  to={
+                    partialInterview
+                      ? `/interview-results/${encodeURIComponent(partialInterview.id)}`
+                      : `/candidate-photos?candidateId=${candidate.id}`
+                  }
+                  state={
+                    partialInterview
+                      ? {
+                          interview: {
+                            ...partialInterview,
+                            candidateName,
+                            photoUrl,
+                          },
+                        }
+                      : undefined
+                  }
                   className="group flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
                 >
                   <CandidateFacePhoto
@@ -574,13 +682,19 @@ useEffect(() => {
                   />
 
                   <div className="min-w-0 flex-1">
-                    <h2 className="wrap-break-word text-lg font-black leading-tight">{candidateName}</h2>
+                    <h2 className="wrap-break-word text-lg font-black leading-tight">
+                      {candidateName}
+                    </h2>
                     <p className="mt-1 text-sm font-bold text-[#5d861b]">
-                      {candidate.candidate_number ? `Nº ${candidate.candidate_number}` : "Numéro non disponible"}
+                      {candidate.candidate_number
+                        ? `Nº ${candidate.candidate_number}`
+                        : "Numéro non disponible"}
                     </p>
                     <p className="mt-1 text-xs font-semibold text-[#7b8677]">
                       {partialInterview
-                        ? partialInterview.sectionCodes.map((code) => sectionLabels[code] ?? code).join(" · ")
+                        ? partialInterview.sectionCodes
+                            .map((code) => sectionLabels[code] ?? code)
+                            .join(" · ")
                         : "Photo disponible"}
                     </p>
                   </div>
@@ -590,17 +704,24 @@ useEffect(() => {
                       {partialInterview ? "Sections" : "Dossier"}
                     </span>
                     <span className="block text-lg font-black leading-tight">
-                      {partialInterview ? `${partialInterview.sectionCodes.length}/3` : "Photo"}
+                      {partialInterview
+                        ? `${partialInterview.sectionCodes.length}/3`
+                        : "Photo"}
                     </span>
                   </div>
 
-                  <span aria-hidden="true" className="text-2xl font-black text-[#668f20] transition group-hover:translate-x-1">→</span>
+                  <span
+                    aria-hidden="true"
+                    className="text-2xl font-black text-[#668f20] transition group-hover:translate-x-1"
+                  >
+                    →
+                  </span>
                 </Link>
-              )
+              );
             })}
           </section>
         )}
       </div>
     </main>
-  )
+  );
 }
