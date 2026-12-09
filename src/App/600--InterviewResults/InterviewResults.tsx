@@ -12,7 +12,7 @@ import { SignInRequired } from "../../api/recruitmentSession"
 import { getCachedCandidateRoster } from "../../offline/interviewDb"
 import {
   candidateFullName,
-  getCandidateRoster,
+  getCandidateResultsRoster,
   type RosterCandidate,
 } from "../../api/candidateRoster"
 import CandidateFacePhoto from "../CandidateFacePhoto"
@@ -102,7 +102,7 @@ useEffect(() => {
     // The server roster exposes candidate_pictures through first_photo_url.
     // Prefer it so a completed upload cannot disappear when its local queue
     // entry is removed; retain the cached roster as the offline fallback.
-    getCandidateRoster().catch(() =>
+    getCandidateResultsRoster().catch(() =>
       getCachedCandidateRoster().catch(() => null)
     ),
     getPendingCandidatePhotos().catch(() => []),

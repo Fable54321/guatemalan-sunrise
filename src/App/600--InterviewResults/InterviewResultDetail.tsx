@@ -153,7 +153,7 @@ export default function InterviewResultDetail() {
     <main className="min-h-screen bg-[#f3f6ef] px-4 py-7 text-[#24351e] sm:px-8 sm:py-10">
       <div className="mx-auto max-w-4xl">
         <Link
-          to="/interview-results"
+          to="/resultats"
           className="text-sm font-black text-[#5d861b]"
         >
           ← Résultats

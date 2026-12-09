@@ -32,3 +32,12 @@ export async function getCandidateRoster() {
   const payload = await response.json() as { candidates: RosterCandidate[] }
   return payload.candidates
 }
+
+export async function getCandidateResultsRoster() {
+  const response = await recruitmentRequest("/candidate-interviews/roster?view=results", {
+    signal: AbortSignal.timeout(15000),
+  })
+  if (!response.ok) throw new Error("Impossible de charger la liste des candidats.")
+  const payload = await response.json() as { candidates: RosterCandidate[] }
+  return payload.candidates
+}
