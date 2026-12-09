@@ -245,6 +245,7 @@ useEffect(() => {
       if (scoreDifference !== 0) return scoreDifference
       return (right.completedAt ?? "").localeCompare(left.completedAt ?? "")
     })
+   
   }, [interviews, search])
 
   const photographedCandidateIds = useMemo(
@@ -349,12 +350,10 @@ useEffect(() => {
     ) : (
       <>
         <span className="rounded-full bg-[#e5efd9] px-3 py-1.5 text-sm font-bold text-[#486718]">
-          {interviews.length} entrevues terminées
+          {visibleInterviews.length + incompleteInterviews.length} candidats affichés.
         </span>
 
-        <span className="rounded-full bg-white px-3 py-1.5 text-sm font-bold text-[#64715f]">
-          {photoOnlyCandidates.length + photographedIncompleteInterviewsWithoutRoster.length} autres candidats photographiés
-        </span>
+        
       </>
     )}
   </div>

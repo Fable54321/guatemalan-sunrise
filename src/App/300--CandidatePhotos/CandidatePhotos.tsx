@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { Capacitor } from "@capacitor/core"
 import { Camera, CameraDirection, CameraResultType, CameraSource } from "@capacitor/camera"
@@ -52,6 +52,7 @@ export default function CandidatePhotos() {
   const [settingFacePhotoId, setSettingFacePhotoId] = useState<number>()
   const [draftFacePhoto, setDraftFacePhoto] = useState<Blob>()
   const [localFacePhotoKey, setLocalFacePhotoKey] = useState<string>()
+  const [isDraggingPhotos, setIsDraggingPhotos] = useState(false)
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -291,11 +292,59 @@ export default function CandidatePhotos() {
     }, "image/jpeg", 0.88)
   }
 
-  const addFiles = (files: FileList | null) => {
-    const photo = files?.[0]
-    const slot = cameraSlot ?? nextEmptySlot
-    if (photo?.type.startsWith("image/") && slot >= 0) setPhoto(slot, photo)
+  const addFiles = (files: FileList | readonly File[] | null) => {
+    const selectedFiles = Array.from(files ?? [])
+    const photos = selectedFiles.filter((file) => file.type.startsWith("image/"))
+
+    if (photos.length === 0) {
+      if (selectedFiles.length > 0) setMessage("Choisissez uniquement des fichiers image.")
+      if (fileInputRef.current) fileInputRef.current.value = ""
+      return
+    }
+
+    if (cameraSlot !== null) {
+      setPhoto(cameraSlot, photos[0])
+    } else {
+      const availableSlots = PHOTO_LABELS
+        .map((_, index) => index)
+        .filter((index) => !visibleSavedPhotos[index] && !photoSlots[index])
+      const photosToAdd = photos.slice(0, availableSlots.length)
+
+      setPhotoSlots((current) => {
+        const next = [...current]
+        photosToAdd.forEach((photo, index) => {
+          next[availableSlots[index]] = photo
+        })
+        return next
+      })
+
+      if (availableSlots.length === 0) {
+        setMessage("Les quatre emplacements photo sont déjà remplis.")
+      } else if (photos.length > photosToAdd.length) {
+        setMessage(`Seulement ${photosToAdd.length} photo${photosToAdd.length === 1 ? "" : "s"} ajoutée${photosToAdd.length === 1 ? "" : "s"} : la limite est de quatre photos.`)
+      }
+    }
+
     if (fileInputRef.current) fileInputRef.current.value = ""
+  }
+
+  const handlePhotoDrag = (event: DragEvent<HTMLDivElement>) => {
+    if (!event.dataTransfer.types.includes("Files")) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = nextEmptySlot >= 0 ? "copy" : "none"
+    setIsDraggingPhotos(true)
+  }
+
+  const handlePhotoDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    const nextTarget = event.relatedTarget
+    if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return
+    setIsDraggingPhotos(false)
+  }
+
+  const handlePhotoDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    setIsDraggingPhotos(false)
+    addFiles(event.dataTransfer.files)
   }
 
   const openCamera = async (slot: number) => {
@@ -646,8 +695,20 @@ export default function CandidatePhotos() {
             {online && gallery?.error && <p role="status" className="mb-4 text-sm text-[#64715f]">Impossible de charger les photos enregistrées sur le serveur.</p>}
             {!online && hasServerPhotos && savedPhotos.length === 0 && <p className="mb-4 text-sm text-[#64715f]">Les photos du serveur seront disponibles une fois en ligne.</p>}
 
-            <div className="grid min-h-44 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {photoLabels.map((label, index) => {
+            <div
+              onDragEnter={handlePhotoDrag}
+              onDragOver={handlePhotoDrag}
+              onDragLeave={handlePhotoDragLeave}
+              onDrop={handlePhotoDrop}
+              className={`relative rounded-3xl border-2 border-dashed p-2 transition sm:p-3 ${isDraggingPhotos
+                ? "border-[#5d861b] bg-[#edf5e5] ring-4 ring-[#668f20]/15"
+                : "border-transparent"}`}
+            >
+              <p className={`mb-2 text-center text-sm font-black transition ${isDraggingPhotos ? "text-[#416414]" : "text-[#64715f]"}`}>
+                {isDraggingPhotos ? "Déposez les photos ici" : "Sur un ordinateur, glissez-déposez vos photos ici"}
+              </p>
+              <div className="grid min-h-44 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {photoLabels.map((label, index) => {
                 const tile = displayedPhotoTiles[index]
                 const savedPhoto = tile?.kind === "saved" ? tile.saved : undefined
                 const draftSlot = tile?.kind === "draft" ? tile.slot : undefined
@@ -712,17 +773,28 @@ export default function CandidatePhotos() {
                     )}
                   </div>
                 )
-              })}
+                })}
+              </div>
             </div>
 
-            <button
-              type="button"
-              disabled={nextEmptySlot < 0 || capturing || saving || purging || loadingGallery}
-              onClick={() => void openCamera(nextEmptySlot)}
-              className="mt-5 w-full rounded-2xl bg-[#5d861b] px-6 py-5 text-xl font-black text-white shadow-[0_14px_35px_rgba(67,101,20,0.28)] disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              📷 Prendre une photo
-            </button>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                disabled={nextEmptySlot < 0 || capturing || saving || purging || loadingGallery}
+                onClick={() => void openCamera(nextEmptySlot)}
+                className="w-full rounded-2xl bg-[#5d861b] px-6 py-5 text-xl font-black text-white shadow-[0_14px_35px_rgba(67,101,20,0.28)] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                📷 Prendre une photo
+              </button>
+              <button
+                type="button"
+                disabled={nextEmptySlot < 0 || capturing || saving || purging || loadingGallery}
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full rounded-2xl border-2 border-[#5d861b] bg-white px-6 py-5 text-xl font-black text-[#4f7818] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                Choisir des photos
+              </button>
+            </div>
           </div>
         </section>
 
@@ -753,7 +825,7 @@ export default function CandidatePhotos() {
         </div>
       )}
 
-      <input ref={fileInputRef} type="file" accept="image/*" capture={platform === "android" ? undefined : "environment"} className="hidden" onChange={(event) => { addFiles(event.target.files); closeCamera() }} />
+      <input ref={fileInputRef} type="file" accept="image/*" multiple capture={platform === "android" ? undefined : "environment"} className="hidden" onChange={(event) => { addFiles(event.target.files); closeCamera() }} />
     </main>
   )
 }
