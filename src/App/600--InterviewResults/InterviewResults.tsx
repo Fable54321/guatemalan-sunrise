@@ -329,9 +329,6 @@ export default function InterviewResults() {
   }, [photoOnlyCandidates, search]);
 
 
-useEffect(() => {
-  console.log(incompleteInterviews.concat(visibleInterviews))
-} ,[incompleteInterviews, visibleInterviews])
 
   return (
     <main className="min-h-screen bg-[#f3f6ef] px-4 py-7 text-[#24351e] sm:px-8 sm:py-10">
