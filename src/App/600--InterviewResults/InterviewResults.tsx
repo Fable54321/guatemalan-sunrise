@@ -296,35 +296,7 @@ export default function InterviewResults() {
     });
   }, [interviews, search]);
 
-  useEffect(() => {
-  const takenCandidates = [
-    ...interviews
-      .filter((interview) => interview.decision === "taken")
-      .map((interview) => ({
-        id: interview.candidateId,
-        name: interview.candidateName,
-        source: "completed",
-      })),
 
-    ...incompleteInterviews
-      .filter((interview) => interview.decision === "taken")
-      .map((interview) => ({
-        id: interview.candidateId,
-        name: interview.candidateName,
-        source: "candidate_info",
-      })),
-
-    ...candidatesWithoutInterview
-      .filter(candidateIsTaken)
-      .map((candidate) => ({
-        id: candidate.id,
-        name: candidateFullName(candidate),
-        source: "roster",
-      })),
-  ];
-
-  console.table(takenCandidates);
-}, [interviews, incompleteInterviews, candidatesWithoutInterview]);
 
   const incompleteTakenCandidateIds = useMemo(
     () =>
@@ -715,9 +687,6 @@ export default function InterviewResults() {
                         ? `Nº ${candidate.candidate_number}`
                         : "Numéro non disponible"}
                     </p>
-                    <p className="mt-1 text-xs font-black text-fuchsia-700">
-                      ID: {candidate.id}
-                    </p>
                     <p className="mt-1 text-xs font-semibold text-[#7b8677]">
                       {partialInterview
                         ? partialInterview.sectionCodes
@@ -767,9 +736,6 @@ export default function InterviewResults() {
                     {interview.candidateNumber
                       ? `Nº ${interview.candidateNumber}`
                       : "Numéro non disponible"}
-                  </p>
-                  <p className="mt-1 text-xs font-black text-fuchsia-700">
-                    ID: {interview.candidateId ?? "non disponible"}
                   </p>
                   {interview.completedAt && (
                     <p className="mt-1 text-xs font-semibold text-[#7b8677]">
@@ -832,9 +798,6 @@ export default function InterviewResults() {
                     {interview.candidateNumber
                       ? `Nº ${interview.candidateNumber}`
                       : "Numéro non disponible"}
-                  </p>
-                  <p className="mt-1 text-xs font-black text-fuchsia-700">
-                    ID: {interview.candidateId ?? "non disponible"}
                   </p>
                   <p className="mt-1 text-xs font-semibold text-[#7b8677]">
                     {interview.sectionCodes
@@ -911,9 +874,6 @@ export default function InterviewResults() {
                       {candidate.candidate_number
                         ? `Nº ${candidate.candidate_number}`
                         : "Numéro non disponible"}
-                    </p>
-                    <p className="mt-1 text-xs font-black text-fuchsia-700">
-                      ID: {candidate.id}
                     </p>
                     <p className="mt-1 text-xs font-semibold text-[#7b8677]">
                       {partialInterview
