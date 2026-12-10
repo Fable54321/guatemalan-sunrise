@@ -12,6 +12,7 @@ import { SignInRequired } from "../../api/recruitmentSession";
 import { getCachedCandidateRoster } from "../../offline/interviewDb";
 import {
   candidateFullName,
+  candidateIsTaken,
   getCandidateResultsRoster,
   type RosterCandidate,
 } from "../../api/candidateRoster";
@@ -41,6 +42,31 @@ const sectionLabels: Record<string, string> = {
   walter: "Walter",
 };
 
+function TakenCheckmark() {
+  return (
+    <span
+      title="Candidat retenu"
+      className="absolute right-3 top-3 inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#5d861b] text-white shadow-sm"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        className="h-4 w-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.5"
+      >
+        <path
+          d="m3 8 3.2 3.2L13 4.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <span className="sr-only">Candidat retenu</span>
+    </span>
+  );
+}
+
 export default function InterviewResults() {
   const [interviews, setInterviews] = useState<ScoredInterviewSummary[]>([]);
   const [incompleteInterviews, setIncompleteInterviews] = useState<
@@ -53,7 +79,7 @@ export default function InterviewResults() {
   const [error, setError] = useState("");
   const [incompleteError, setIncompleteError] = useState("");
   const [reload, setReload] = useState(0);
-  const [photoOnlyCandidates, setPhotoOnlyCandidates] = useState<
+  const [candidatesWithoutInterview, setCandidatesWithoutInterview] = useState<
     RosterCandidate[]
   >([]);
 
@@ -135,6 +161,13 @@ export default function InterviewResults() {
 
             photoUrl:
               interview.photoUrl || candidate?.first_photo_url || undefined,
+
+            // The results roster reflects the current database value. Let a
+            // confirmed `is_taken` override any older cached/local decision.
+            decision:
+              candidate && candidateIsTaken(candidate)
+                ? "taken"
+                : interview.decision,
           };
         });
 
@@ -171,13 +204,17 @@ export default function InterviewResults() {
             });
         }
 
-        // Find candidates with pictures but no completed interview.
+        // Keep taken candidates visible even without a completed interview.
         const candidatesWithoutInterview = (roster ?? []).filter(
           (candidate) => !interviewedCandidateIds.has(candidate.id),
         );
 
         const candidatesWithPhotos = await Promise.all(
           candidatesWithoutInterview.map(async (candidate) => {
+            if (candidateIsTaken(candidate)) {
+              return candidate;
+            }
+
             // Picture already known by the server or cached roster.
             if (candidate.first_photo_url) {
               return candidate;
@@ -203,7 +240,7 @@ export default function InterviewResults() {
 
         if (!active) return;
 
-        setPhotoOnlyCandidates(
+        setCandidatesWithoutInterview(
           candidatesWithPhotos.filter(
             (candidate): candidate is RosterCandidate => candidate !== null,
           ),
@@ -240,6 +277,10 @@ export default function InterviewResults() {
       : interviews;
 
     return [...matchingInterviews].sort((left, right) => {
+      const takenDifference =
+        Number(right.decision === "taken") - Number(left.decision === "taken");
+      if (takenDifference !== 0) return takenDifference;
+
       const scoreDifference =
         (right.overallScore ?? -1) - (left.overallScore ?? -1);
       if (scoreDifference !== 0) return scoreDifference;
@@ -247,9 +288,24 @@ export default function InterviewResults() {
     });
   }, [interviews, search]);
 
-  const photographedCandidateIds = useMemo(
-    () => new Set(photoOnlyCandidates.map((candidate) => candidate.id)),
-    [photoOnlyCandidates],
+  const takenCandidateCount = useMemo(
+    () =>
+      new Set(
+        [
+          ...interviews
+            .filter((interview) => interview.decision === "taken")
+            .map((interview) => interview.candidateId ?? interview.id),
+          ...candidatesWithoutInterview
+            .filter(candidateIsTaken)
+            .map((candidate) => candidate.id),
+        ],
+      ).size,
+    [interviews, candidatesWithoutInterview],
+  );
+
+  const rosterCandidatesWithoutInterviewIds = useMemo(
+    () => new Set(candidatesWithoutInterview.map((candidate) => candidate.id)),
+    [candidatesWithoutInterview],
   );
 
   const incompleteByCandidateId = useMemo(
@@ -270,9 +326,9 @@ export default function InterviewResults() {
         (interview) =>
           !interview.photoUrl &&
           (interview.candidateId === undefined ||
-            !photographedCandidateIds.has(interview.candidateId)),
+            !rosterCandidatesWithoutInterviewIds.has(interview.candidateId)),
       ),
-    [incompleteInterviews, photographedCandidateIds],
+    [incompleteInterviews, rosterCandidatesWithoutInterviewIds],
   );
 
   const photographedIncompleteInterviewsWithoutRoster = useMemo(
@@ -281,9 +337,9 @@ export default function InterviewResults() {
         (interview) =>
           Boolean(interview.photoUrl) &&
           (interview.candidateId === undefined ||
-            !photographedCandidateIds.has(interview.candidateId)),
+            !rosterCandidatesWithoutInterviewIds.has(interview.candidateId)),
       ),
-    [incompleteInterviews, photographedCandidateIds],
+    [incompleteInterviews, rosterCandidatesWithoutInterviewIds],
   );
 
   const visibleIncompleteInterviews = useMemo(() => {
@@ -311,14 +367,15 @@ export default function InterviewResults() {
     );
   }, [photographedIncompleteInterviewsWithoutRoster, search]);
 
-  const visiblePhotoOnlyCandidates = useMemo(() => {
+  const visibleTakenCandidates = useMemo(() => {
     const query = normalize(search).trim();
 
-    const matchingCandidates = photoOnlyCandidates.filter(
+    const matchingCandidates = candidatesWithoutInterview.filter(
       (candidate) =>
-        !query ||
-        normalize(candidateFullName(candidate)).includes(query) ||
-        normalize(candidate.candidate_number ?? "").includes(query),
+        candidateIsTaken(candidate) &&
+        (!query ||
+          normalize(candidateFullName(candidate)).includes(query) ||
+          normalize(candidate.candidate_number ?? "").includes(query)),
     );
 
     return [...matchingCandidates].sort((left, right) =>
@@ -326,7 +383,25 @@ export default function InterviewResults() {
         sensitivity: "base",
       }),
     );
-  }, [photoOnlyCandidates, search]);
+  }, [candidatesWithoutInterview, search]);
+
+  const visiblePhotoOnlyCandidates = useMemo(() => {
+    const query = normalize(search).trim();
+
+    const matchingCandidates = candidatesWithoutInterview.filter(
+      (candidate) =>
+        !candidateIsTaken(candidate) &&
+        (!query ||
+          normalize(candidateFullName(candidate)).includes(query) ||
+          normalize(candidate.candidate_number ?? "").includes(query)),
+    );
+
+    return [...matchingCandidates].sort((left, right) =>
+      candidateFullName(left).localeCompare(candidateFullName(right), "fr", {
+        sensitivity: "base",
+      }),
+    );
+  }, [candidatesWithoutInterview, search]);
 
 
 
@@ -376,8 +451,9 @@ export default function InterviewResults() {
             ) : (
               <>
                 <span className="rounded-full bg-[#e5efd9] px-3 py-1.5 text-sm font-bold text-[#486718]">
-                  {visibleInterviews.length + incompleteInterviews.length}{" "}
-                  candidats affichés.
+                  {takenCandidateCount} candidat
+                  {takenCandidateCount === 1 ? "" : "s"} retenu
+                  {takenCandidateCount === 1 ? "" : "s"}.
                 </span>
               </>
             )}
@@ -388,7 +464,7 @@ export default function InterviewResults() {
               <span aria-hidden="true" className="text-[#668f20]">
                 ↓
               </span>
-              Meilleures notes en premier
+              Candidats retenus en premier, puis meilleures notes
             </p>
           )}
         </header>
@@ -454,6 +530,7 @@ export default function InterviewResults() {
             showIncomplete
               ? visibleIncompleteInterviews.length === 0
               : visibleInterviews.length === 0 &&
+                visibleTakenCandidates.length === 0 &&
                 visiblePhotoOnlyCandidates.length === 0 &&
                 visiblePhotographedIncompleteInterviews.length === 0
           ) ? (
@@ -535,13 +612,94 @@ export default function InterviewResults() {
             aria-label="Résultats des candidats"
             className="grid gap-3 sm:grid-cols-2"
           >
+            {visibleTakenCandidates.map((candidate) => {
+              const partialInterview = incompleteByCandidateId.get(
+                candidate.id,
+              );
+              const candidateName = candidateFullName(candidate);
+              const photoUrl =
+                partialInterview?.photoUrl ||
+                candidate.first_photo_url ||
+                undefined;
+
+              return (
+                <Link
+                  key={`taken-${candidate.id}`}
+                  to={
+                    partialInterview
+                      ? `/interview-results/${encodeURIComponent(partialInterview.id)}`
+                      : `/candidate-photos?candidateId=${candidate.id}`
+                  }
+                  state={
+                    partialInterview
+                      ? {
+                          interview: {
+                            ...partialInterview,
+                            candidateName,
+                            photoUrl,
+                          },
+                        }
+                      : undefined
+                  }
+                  style={{ order: 0 }}
+                  className="group relative flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
+                >
+                  <TakenCheckmark />
+                  <CandidateFacePhoto
+                    candidateId={candidate.id}
+                    photoUrl={photoUrl}
+                    online={navigator.onLine}
+                    label={`Photo de ${candidateName}`}
+                    className="h-20 w-20 shrink-0 rounded-xl"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <h2 className="wrap-break-word text-lg font-black leading-tight">
+                      {candidateName}
+                    </h2>
+                    <p className="mt-1 text-sm font-bold text-[#5d861b]">
+                      {candidate.candidate_number
+                        ? `Nº ${candidate.candidate_number}`
+                        : "Numéro non disponible"}
+                    </p>
+                    <p className="mt-1 text-xs font-black text-fuchsia-700">
+                      ID: {candidate.id}
+                    </p>
+                    <p className="mt-1 text-xs font-semibold text-[#7b8677]">
+                      {partialInterview
+                        ? partialInterview.sectionCodes
+                            .map((code) => sectionLabels[code] ?? code)
+                            .join(" · ")
+                        : "Aucune entrevue complétée"}
+                    </p>
+                  </div>
+                  <div className="shrink-0 rounded-xl bg-[#eef6df] px-3 py-2 text-center text-[#416414]">
+                    <span className="block text-[0.65rem] font-black uppercase tracking-wide">
+                      Décision
+                    </span>
+                    <span className="block text-lg font-black leading-tight">
+                      Retenu
+                    </span>
+                  </div>
+                  <span
+                    aria-hidden="true"
+                    className="text-2xl font-black text-[#668f20] transition group-hover:translate-x-1"
+                  >
+                    →
+                  </span>
+                </Link>
+              );
+            })}
             {visibleInterviews.map((interview) => (
               <Link
                 key={interview.id}
                 to={`/interview-results/${encodeURIComponent(interview.id)}`}
                 state={{ interview }}
-                className="group flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
+                style={{ order: interview.decision === "taken" ? 0 : 1 }}
+                className="group relative flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
               >
+                {interview.decision === "taken" && (
+                  <TakenCheckmark />
+                )}
                 <CandidateFacePhoto
                   candidateId={interview.candidateId}
                   photoUrl={interview.photoUrl}
@@ -557,6 +715,9 @@ export default function InterviewResults() {
                     {interview.candidateNumber
                       ? `Nº ${interview.candidateNumber}`
                       : "Numéro non disponible"}
+                  </p>
+                  <p className="mt-1 text-xs font-black text-fuchsia-700">
+                    ID: {interview.candidateId ?? "non disponible"}
                   </p>
                   {interview.completedAt && (
                     <p className="mt-1 text-xs font-semibold text-[#7b8677]">
@@ -600,8 +761,10 @@ export default function InterviewResults() {
                 key={`photographed-${interview.id}`}
                 to={`/interview-results/${encodeURIComponent(interview.id)}`}
                 state={{ interview }}
-                className="group flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
+                style={{ order: interview.decision === "taken" ? 0 : 1 }}
+                className="group relative flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
               >
+                {interview.decision === "taken" && <TakenCheckmark />}
                 <CandidateFacePhoto
                   candidateId={interview.candidateId}
                   photoUrl={interview.photoUrl}
@@ -617,6 +780,9 @@ export default function InterviewResults() {
                     {interview.candidateNumber
                       ? `Nº ${interview.candidateNumber}`
                       : "Numéro non disponible"}
+                  </p>
+                  <p className="mt-1 text-xs font-black text-fuchsia-700">
+                    ID: {interview.candidateId ?? "non disponible"}
                   </p>
                   <p className="mt-1 text-xs font-semibold text-[#7b8677]">
                     {interview.sectionCodes
@@ -668,6 +834,7 @@ export default function InterviewResults() {
                         }
                       : undefined
                   }
+                  style={{ order: candidateIsTaken(candidate) ? 0 : 1 }}
                   className="group flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
                 >
                   <CandidateFacePhoto
@@ -686,6 +853,9 @@ export default function InterviewResults() {
                       {candidate.candidate_number
                         ? `Nº ${candidate.candidate_number}`
                         : "Numéro non disponible"}
+                    </p>
+                    <p className="mt-1 text-xs font-black text-fuchsia-700">
+                      ID: {candidate.id}
                     </p>
                     <p className="mt-1 text-xs font-semibold text-[#7b8677]">
                       {partialInterview
