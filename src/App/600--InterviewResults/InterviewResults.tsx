@@ -6,7 +6,6 @@ import {
   getIncompleteInterviews,
   overallInterviewScore,
   type CompletedInterviewSummary,
-  type IncompleteInterviewSummary,
 } from "../../api/candidateInterviewResults";
 import { SignInRequired } from "../../api/recruitmentSession";
 import { getCachedCandidateRoster } from "../../offline/interviewDb";
@@ -70,7 +69,7 @@ function TakenCheckmark() {
 export default function InterviewResults() {
   const [interviews, setInterviews] = useState<ScoredInterviewSummary[]>([]);
   const [incompleteInterviews, setIncompleteInterviews] = useState<
-    IncompleteInterviewSummary[]
+    ScoredInterviewSummary[]
   >([]);
   const [showIncomplete] = useState(false);
   const [search, setSearch] = useState("");
@@ -104,6 +103,21 @@ export default function InterviewResults() {
         if (!active) return;
         setIncompleteInterviews(results);
         setIncompleteError("");
+
+        for (const interview of results) {
+          void getCompletedInterview(interview.id)
+            .then((detail) => overallInterviewScore(detail.answers) ?? null)
+            .catch(() => null)
+            .then((overallScore) => {
+              if (!active) return;
+
+              setIncompleteInterviews((current) =>
+                current.map((item) =>
+                  item.id === interview.id ? { ...item, overallScore } : item,
+                ),
+              );
+            });
+        }
       })
       .catch((cause) => {
         if (!active) return;
@@ -691,14 +705,29 @@ export default function InterviewResults() {
                         : "Aucune entrevue complétée"}
                     </p>
                   </div>
-                  <div className="shrink-0 rounded-xl bg-[#eef6df] px-3 py-2 text-center text-[#416414]">
-                    <span className="block text-[0.65rem] font-black uppercase tracking-wide">
-                      Décision
-                    </span>
-                    <span className="block text-lg font-black leading-tight">
-                      Retenu
-                    </span>
-                  </div>
+                  {partialInterview?.overallScore != null ? (
+                    <div
+                      className="shrink-0 rounded-xl bg-[#eef6df] px-3 py-2 text-center text-[#416414]"
+                      aria-label={`Note de ${partialInterview.overallScore} sur 100`}
+                    >
+                      <span className="block text-[0.65rem] font-black uppercase tracking-wide">
+                        Note
+                      </span>
+                      <span className="block text-lg font-black leading-tight">
+                        {partialInterview.overallScore}
+                        <span className="text-xs">/100</span>
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="shrink-0 rounded-xl bg-[#eef6df] px-3 py-2 text-center text-[#416414]">
+                      <span className="block text-[0.65rem] font-black uppercase tracking-wide">
+                        Décision
+                      </span>
+                      <span className="block text-lg font-black leading-tight">
+                        Retenu
+                      </span>
+                    </div>
+                  )}
                   <span
                     aria-hidden="true"
                     className="text-2xl font-black text-[#668f20] transition group-hover:translate-x-1"
@@ -801,14 +830,29 @@ export default function InterviewResults() {
                       .join(" · ")}
                   </p>
                 </div>
-                <div className="shrink-0 rounded-xl bg-[#f0f2ee] px-3 py-2 text-center text-[#64715f]">
-                  <span className="block text-[0.65rem] font-black uppercase tracking-wide">
-                    Sections
-                  </span>
-                  <span className="block text-lg font-black leading-tight">
-                    {interview.sectionCodes.length}/3
-                  </span>
-                </div>
+                {interview.overallScore != null ? (
+                  <div
+                    className="shrink-0 rounded-xl bg-[#eef6df] px-3 py-2 text-center text-[#416414]"
+                    aria-label={`Note de ${interview.overallScore} sur 100`}
+                  >
+                    <span className="block text-[0.65rem] font-black uppercase tracking-wide">
+                      Note
+                    </span>
+                    <span className="block text-lg font-black leading-tight">
+                      {interview.overallScore}
+                      <span className="text-xs">/100</span>
+                    </span>
+                  </div>
+                ) : (
+                  <div className="shrink-0 rounded-xl bg-[#f0f2ee] px-3 py-2 text-center text-[#64715f]">
+                    <span className="block text-[0.65rem] font-black uppercase tracking-wide">
+                      Sections
+                    </span>
+                    <span className="block text-lg font-black leading-tight">
+                      {interview.sectionCodes.length}/3
+                    </span>
+                  </div>
+                )}
                 <span
                   aria-hidden="true"
                   className="text-2xl font-black text-[#668f20] transition group-hover:translate-x-1"
@@ -874,16 +918,31 @@ export default function InterviewResults() {
                     </p>
                   </div>
 
-                  <div className="shrink-0 rounded-xl bg-[#f0f2ee] px-3 py-2 text-center text-[#64715f]">
-                    <span className="block text-[0.65rem] font-black uppercase tracking-wide">
-                      {partialInterview ? "Sections" : "Dossier"}
-                    </span>
-                    <span className="block text-lg font-black leading-tight">
-                      {partialInterview
-                        ? `${partialInterview.sectionCodes.length}/3`
-                        : "Photo"}
-                    </span>
-                  </div>
+                  {partialInterview?.overallScore != null ? (
+                    <div
+                      className="shrink-0 rounded-xl bg-[#eef6df] px-3 py-2 text-center text-[#416414]"
+                      aria-label={`Note de ${partialInterview.overallScore} sur 100`}
+                    >
+                      <span className="block text-[0.65rem] font-black uppercase tracking-wide">
+                        Note
+                      </span>
+                      <span className="block text-lg font-black leading-tight">
+                        {partialInterview.overallScore}
+                        <span className="text-xs">/100</span>
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="shrink-0 rounded-xl bg-[#f0f2ee] px-3 py-2 text-center text-[#64715f]">
+                      <span className="block text-[0.65rem] font-black uppercase tracking-wide">
+                        {partialInterview ? "Sections" : "Dossier"}
+                      </span>
+                      <span className="block text-lg font-black leading-tight">
+                        {partialInterview
+                          ? `${partialInterview.sectionCodes.length}/3`
+                          : "Photo"}
+                      </span>
+                    </div>
+                  )}
 
                   <span
                     aria-hidden="true"

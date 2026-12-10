@@ -113,14 +113,18 @@ export function overallInterviewScore(answers: InterviewResultAnswer[]) {
       .filter((value): value is number => value !== undefined)
     const sectionRatings = typedRatings.length > 0 ? typedRatings : fallbackRatings
 
-    // There must be exactly one evaluator rating per section. Multiple values are
-    // ambiguous for interviews created with an older question configuration.
-    if (sectionRatings.length !== 1) return undefined
+    // Missing sections are allowed so a partial interview can still show the
+    // average of the ratings received so far. Multiple values remain ambiguous
+    // for interviews created with an older question configuration.
+    if (sectionRatings.length === 0) continue
+    if (sectionRatings.length > 1) return undefined
     ratings.set(code, sectionRatings[0])
   }
 
-  const total = SCORE_SECTION_CODES.reduce((sum, code) => sum + (ratings.get(code) ?? 0), 0)
-  return Math.round((total / (SCORE_SECTION_CODES.length * 5)) * 100)
+  if (ratings.size === 0) return undefined
+
+  const total = [...ratings.values()].reduce((sum, rating) => sum + rating, 0)
+  return Math.round((total / (ratings.size * 5)) * 100)
 }
 
 const frenchSectionNames: Record<string, string> = {
