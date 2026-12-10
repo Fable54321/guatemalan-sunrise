@@ -35,6 +35,13 @@ type ScoredInterviewSummary = CompletedInterviewSummary & {
   overallScore?: number | null;
 };
 
+type ResultsSort = "grade" | "date";
+
+const interviewTimestamp = (completedAt?: string) => {
+  const timestamp = Date.parse(completedAt ?? "");
+  return Number.isNaN(timestamp) ? -1 : timestamp;
+};
+
 const sectionLabels: Record<string, string> = {
   pascal: "Pascal",
   giovanna: "Giovanna",
@@ -73,6 +80,7 @@ export default function InterviewResults() {
   >([]);
   const [showIncomplete] = useState(false);
   const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState<ResultsSort>("grade");
   const [loading, setLoading] = useState(true);
   const [incompleteLoading, setIncompleteLoading] = useState(true);
   const [error, setError] = useState("");
@@ -299,12 +307,19 @@ export default function InterviewResults() {
       : interviews;
 
     return [...matchingInterviews].sort((left, right) => {
+      if (sortBy === "date") {
+        const dateDifference =
+          interviewTimestamp(right.completedAt) -
+          interviewTimestamp(left.completedAt);
+        if (dateDifference !== 0) return dateDifference;
+      }
+
       const scoreDifference =
         (right.overallScore ?? -1) - (left.overallScore ?? -1);
       if (scoreDifference !== 0) return scoreDifference;
       return (right.completedAt ?? "").localeCompare(left.completedAt ?? "");
     });
-  }, [interviews, search]);
+  }, [interviews, search, sortBy]);
 
 
 
@@ -441,6 +456,71 @@ export default function InterviewResults() {
     );
   }, [candidatesWithoutInterview, incompleteTakenCandidateIds, search]);
 
+  const visibleCardOrder = useMemo(() => {
+    const cards = [
+      ...visibleInterviews.map((interview) => ({
+        key: `interview-${interview.id}`,
+        name: interview.candidateName,
+        score: interview.overallScore,
+        completedAt: interview.completedAt,
+      })),
+      ...visibleTakenCandidates.map((candidate) => {
+        const interview = incompleteByCandidateId.get(candidate.id);
+        return {
+          key: `taken-${candidate.id}`,
+          name: candidateFullName(candidate),
+          score: interview?.overallScore,
+          completedAt: interview?.completedAt,
+        };
+      }),
+      ...visiblePhotographedIncompleteInterviews.map((interview) => ({
+        key: `photographed-${interview.id}`,
+        name: interview.candidateName,
+        score: interview.overallScore,
+        completedAt: interview.completedAt,
+      })),
+      ...visiblePhotoOnlyCandidates.map((candidate) => {
+        const interview = incompleteByCandidateId.get(candidate.id);
+        return {
+          key: `photo-only-${candidate.id}`,
+          name: candidateFullName(candidate),
+          score: interview?.overallScore,
+          completedAt: interview?.completedAt,
+        };
+      }),
+    ];
+
+    cards.sort((left, right) => {
+      if (sortBy === "date") {
+        const dateDifference =
+          interviewTimestamp(right.completedAt) -
+          interviewTimestamp(left.completedAt);
+        if (dateDifference !== 0) return dateDifference;
+      } else {
+        const scoreDifference = (right.score ?? -1) - (left.score ?? -1);
+        if (scoreDifference !== 0) return scoreDifference;
+
+        const dateDifference =
+          interviewTimestamp(right.completedAt) -
+          interviewTimestamp(left.completedAt);
+        if (dateDifference !== 0) return dateDifference;
+      }
+
+      return left.name.localeCompare(right.name, "fr", {
+        sensitivity: "base",
+      });
+    });
+
+    return new Map(cards.map((card, index) => [card.key, index]));
+  }, [
+    incompleteByCandidateId,
+    sortBy,
+    visibleInterviews,
+    visiblePhotoOnlyCandidates,
+    visiblePhotographedIncompleteInterviews,
+    visibleTakenCandidates,
+  ]);
+
   return (
     <main className="min-h-screen bg-[#f3f6ef] px-4 py-7 text-[#24351e] sm:px-8 sm:py-10">
       <div className="mx-auto max-w-5xl">
@@ -496,12 +576,22 @@ export default function InterviewResults() {
           </div>
 
           {!showIncomplete && (
-            <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-[#687565]">
+            <label className="mt-3 inline-flex items-center gap-2 text-sm font-bold text-[#687565]">
               <span aria-hidden="true" className="text-[#668f20]">
                 ↓
               </span>
-              Meilleures notes en premier
-            </p>
+              <span>Trier par</span>
+              <select
+                value={sortBy}
+                onChange={(event) =>
+                  setSortBy(event.target.value as ResultsSort)
+                }
+                className="min-h-11 rounded-xl border border-[#b9cf9f] bg-white px-3 py-2 font-black text-[#416414] shadow-sm outline-none focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/15"
+              >
+                <option value="grade">Meilleures notes</option>
+                <option value="date">Plus récentes</option>
+              </select>
+            </label>
           )}
         </header>
 
@@ -677,7 +767,9 @@ export default function InterviewResults() {
                         }
                       : undefined
                   }
-                  style={{ order: 1 }}
+                  style={{
+                    order: visibleCardOrder.get(`taken-${candidate.id}`) ?? 9999,
+                  }}
                   className="group relative flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
                 >
                   <TakenCheckmark />
@@ -742,7 +834,10 @@ export default function InterviewResults() {
                 key={interview.id}
                 to={`/interview-results/${encodeURIComponent(interview.id)}`}
                 state={{ interview }}
-                style={{ order: 0 }}
+                style={{
+                  order:
+                    visibleCardOrder.get(`interview-${interview.id}`) ?? 9999,
+                }}
                 className="group relative flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
               >
                 {interview.decision === "taken" && <TakenCheckmark />}
@@ -804,7 +899,11 @@ export default function InterviewResults() {
                 key={`photographed-${interview.id}`}
                 to={`/interview-results/${encodeURIComponent(interview.id)}`}
                 state={{ interview }}
-                style={{ order: 1 }}
+                style={{
+                  order:
+                    visibleCardOrder.get(`photographed-${interview.id}`) ??
+                    9999,
+                }}
                 className="group relative flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
               >
                 {interview.decision === "taken" && <TakenCheckmark />}
@@ -889,7 +988,11 @@ export default function InterviewResults() {
                         }
                       : undefined
                   }
-                  style={{ order: 1 }}
+                  style={{
+                    order:
+                      visibleCardOrder.get(`photo-only-${candidate.id}`) ??
+                      9999,
+                  }}
                   className="group flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
                 >
                   <CandidateFacePhoto
