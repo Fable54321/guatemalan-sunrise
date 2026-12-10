@@ -83,9 +83,6 @@ export default function InterviewResults() {
     RosterCandidate[]
   >([]);
 
-
-
-
   useEffect(() => {
     const unsubscribes = [
       subscribeToNearbyInterviews(() => setReload((value) => value + 1)),
@@ -100,8 +97,9 @@ export default function InterviewResults() {
 
   useEffect(() => {
     let active = true;
+    const incompleteInterviewsRequest = getIncompleteInterviews();
 
-    void getIncompleteInterviews()
+    void incompleteInterviewsRequest
       .then((results) => {
         if (!active) return;
         setIncompleteInterviews(results);
@@ -123,9 +121,6 @@ export default function InterviewResults() {
         if (active) setIncompleteLoading(false);
       });
 
-
-
-
     void Promise.all([
       getCompletedInterviews(),
       // The server roster exposes candidate_pictures through first_photo_url.
@@ -135,8 +130,9 @@ export default function InterviewResults() {
         getCachedCandidateRoster().catch(() => null),
       ),
       getPendingCandidatePhotos().catch(() => []),
+      incompleteInterviewsRequest.catch(() => []),
     ])
-      .then(async ([results, roster, pendingPhotos]) => {
+      .then(async ([results, roster, pendingPhotos, incompleteResults]) => {
         if (!active) return;
 
         const rosterById = new Map(
@@ -188,6 +184,14 @@ export default function InterviewResults() {
             .filter((id) => id !== undefined),
         );
 
+        const incompleteResultByCandidateId = new Map(
+          incompleteResults.flatMap((interview) =>
+            interview.candidateId === undefined
+              ? []
+              : [[interview.candidateId, interview] as const],
+          ),
+        );
+
         // Keep the existing interview scoring logic.
         for (const interview of summaries) {
           void getCompletedInterview(interview.id)
@@ -211,7 +215,11 @@ export default function InterviewResults() {
 
         const candidatesWithPhotos = await Promise.all(
           candidatesWithoutInterview.map(async (candidate) => {
-            if (candidateIsTaken(candidate)) {
+            if (
+              candidateIsTaken(candidate) ||
+              incompleteResultByCandidateId.get(candidate.id)?.decision ===
+                "taken"
+            ) {
               return candidate;
             }
 
@@ -288,19 +296,65 @@ export default function InterviewResults() {
     });
   }, [interviews, search]);
 
-  const takenCandidateCount = useMemo(
+  useEffect(() => {
+  const takenCandidates = [
+    ...interviews
+      .filter((interview) => interview.decision === "taken")
+      .map((interview) => ({
+        id: interview.candidateId,
+        name: interview.candidateName,
+        source: "completed",
+      })),
+
+    ...incompleteInterviews
+      .filter((interview) => interview.decision === "taken")
+      .map((interview) => ({
+        id: interview.candidateId,
+        name: interview.candidateName,
+        source: "candidate_info",
+      })),
+
+    ...candidatesWithoutInterview
+      .filter(candidateIsTaken)
+      .map((candidate) => ({
+        id: candidate.id,
+        name: candidateFullName(candidate),
+        source: "roster",
+      })),
+  ];
+
+  console.table(takenCandidates);
+}, [interviews, incompleteInterviews, candidatesWithoutInterview]);
+
+  const incompleteTakenCandidateIds = useMemo(
     () =>
       new Set(
-        [
-          ...interviews
-            .filter((interview) => interview.decision === "taken")
-            .map((interview) => interview.candidateId ?? interview.id),
-          ...candidatesWithoutInterview
-            .filter(candidateIsTaken)
-            .map((candidate) => candidate.id),
-        ],
-      ).size,
-    [interviews, candidatesWithoutInterview],
+        incompleteInterviews
+          .filter(
+            (interview) =>
+              interview.decision === "taken" &&
+              interview.candidateId !== undefined,
+          )
+          .map((interview) => interview.candidateId as number),
+      ),
+    [incompleteInterviews],
+  );
+
+  const takenCandidateCount = useMemo(
+    () =>
+      new Set([
+        ...interviews
+          .filter((interview) => interview.decision === "taken")
+          .map((interview) => interview.candidateId ?? interview.id),
+        ...candidatesWithoutInterview
+          .filter(
+            (candidate) =>
+              candidateIsTaken(candidate) ||
+              incompleteTakenCandidateIds.has(candidate.id),
+          )
+          .map((candidate) => candidate.id),
+      ]).size,
+    [interviews, candidatesWithoutInterview, incompleteTakenCandidateIds],
   );
 
   const rosterCandidatesWithoutInterviewIds = useMemo(
@@ -372,7 +426,8 @@ export default function InterviewResults() {
 
     const matchingCandidates = candidatesWithoutInterview.filter(
       (candidate) =>
-        candidateIsTaken(candidate) &&
+        (candidateIsTaken(candidate) ||
+          incompleteTakenCandidateIds.has(candidate.id)) &&
         (!query ||
           normalize(candidateFullName(candidate)).includes(query) ||
           normalize(candidate.candidate_number ?? "").includes(query)),
@@ -383,7 +438,7 @@ export default function InterviewResults() {
         sensitivity: "base",
       }),
     );
-  }, [candidatesWithoutInterview, search]);
+  }, [candidatesWithoutInterview, incompleteTakenCandidateIds, search]);
 
   const visiblePhotoOnlyCandidates = useMemo(() => {
     const query = normalize(search).trim();
@@ -391,6 +446,7 @@ export default function InterviewResults() {
     const matchingCandidates = candidatesWithoutInterview.filter(
       (candidate) =>
         !candidateIsTaken(candidate) &&
+        !incompleteTakenCandidateIds.has(candidate.id) &&
         (!query ||
           normalize(candidateFullName(candidate)).includes(query) ||
           normalize(candidate.candidate_number ?? "").includes(query)),
@@ -401,9 +457,7 @@ export default function InterviewResults() {
         sensitivity: "base",
       }),
     );
-  }, [candidatesWithoutInterview, search]);
-
-
+  }, [candidatesWithoutInterview, incompleteTakenCandidateIds, search]);
 
   return (
     <main className="min-h-screen bg-[#f3f6ef] px-4 py-7 text-[#24351e] sm:px-8 sm:py-10">
@@ -697,9 +751,7 @@ export default function InterviewResults() {
                 style={{ order: interview.decision === "taken" ? 0 : 1 }}
                 className="group relative flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
               >
-                {interview.decision === "taken" && (
-                  <TakenCheckmark />
-                )}
+                {interview.decision === "taken" && <TakenCheckmark />}
                 <CandidateFacePhoto
                   candidateId={interview.candidateId}
                   photoUrl={interview.photoUrl}
@@ -834,7 +886,13 @@ export default function InterviewResults() {
                         }
                       : undefined
                   }
-                  style={{ order: candidateIsTaken(candidate) ? 0 : 1 }}
+                  style={{
+                    order:
+                      candidateIsTaken(candidate) ||
+                      incompleteTakenCandidateIds.has(candidate.id)
+                        ? 0
+                        : 1,
+                  }}
                   className="group flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
                 >
                   <CandidateFacePhoto

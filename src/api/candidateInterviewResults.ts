@@ -48,6 +48,15 @@ export type CompletedInterviewDetail = CompletedInterviewSummary & {
 const asRecord = (value: unknown): JsonRecord =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? value as JsonRecord : {}
 
+const parsedRecord = (value: unknown): JsonRecord => {
+  if (typeof value !== "string") return asRecord(value)
+  try {
+    return asRecord(JSON.parse(value))
+  } catch {
+    return {}
+  }
+}
+
 const asArray = (value: unknown): unknown[] => Array.isArray(value) ? value : []
 
 const firstString = (...values: unknown[]) => {
@@ -65,6 +74,12 @@ const firstNumber = (...values: unknown[]) => {
   }
   return undefined
 }
+
+const isTrueFlag = (value: unknown) =>
+  value === true || value === 1 || value === "1" || value === "true"
+
+const isFalseFlag = (value: unknown) =>
+  value === false || value === 0 || value === "0" || value === "false"
 
 const SCORE_SECTION_CODES = ["pascal", "giovanna", "walter"] as const
 
@@ -134,25 +149,45 @@ function unwrapInterview(value: unknown) {
 
 function summaryFrom(value: unknown): CompletedInterviewSummary | null {
   const interview = unwrapInterview(value)
-  const candidate = asRecord(interview.candidate)
   const id = firstString(interview.id, interview.interview_id, interview.client_submission_id)
   if (!id) return null
+
+  const embeddedCandidate = asRecord(interview.candidate)
+  const candidateInfoRecord = parsedRecord(
+    interview.candidate_info ?? interview.candidateInfo,
+  )
+  const candidateId = firstNumber(
+    interview.candidate_id,
+    embeddedCandidate.id,
+    embeddedCandidate.candidate_id,
+    candidateInfoRecord.id,
+    candidateInfoRecord.candidate_id,
+  )
+  const keyedCandidateInfo = candidateId === undefined
+    ? {}
+    : asRecord(candidateInfoRecord[String(candidateId)])
+  const candidateInfo = Object.keys(keyedCandidateInfo).length > 0
+    ? keyedCandidateInfo
+    : candidateInfoRecord
+  const candidate = { ...embeddedCandidate, ...candidateInfo }
 
   const firstName = firstString(candidate.surname, interview.first_name, candidate.first_name)
   const lastName = firstString(candidate.name, interview.last_name, candidate.last_name)
   const isBlacklisted = interview.is_blacklisted === true || candidate.is_blacklisted === true
-  const isTaken = interview.is_taken ?? candidate.is_taken
+  // candidate_info is the database snapshot attached to this interview and is
+  // authoritative for selection, including while an interview is incomplete.
+  const isTaken = candidateInfo.is_taken ?? interview.is_taken ?? embeddedCandidate.is_taken
   const rawNotTakenComment = interview.not_taken_comment ?? candidate.not_taken_comment
   const decision: CandidateDecision | null = isBlacklisted
     ? "blacklisted"
-    : isTaken === true
+    : isTrueFlag(isTaken)
       ? "taken"
-      : isTaken === false && typeof rawNotTakenComment === "string"
+      : isFalseFlag(isTaken) && typeof rawNotTakenComment === "string"
         ? "not_taken"
         : null
   return {
     id,
-    candidateId: firstNumber(interview.candidate_id, candidate.id, candidate.candidate_id),
+    candidateId: candidateId ?? firstNumber(candidate.id, candidate.candidate_id),
     candidateNumber: firstString(
       interview.candidate_number,
       candidate.candidate_number,
