@@ -285,10 +285,6 @@ export default function InterviewResults() {
       : interviews;
 
     return [...matchingInterviews].sort((left, right) => {
-      const takenDifference =
-        Number(right.decision === "taken") - Number(left.decision === "taken");
-      if (takenDifference !== 0) return takenDifference;
-
       const scoreDifference =
         (right.overallScore ?? -1) - (left.overallScore ?? -1);
       if (scoreDifference !== 0) return scoreDifference;
@@ -490,7 +486,7 @@ export default function InterviewResults() {
               <span aria-hidden="true" className="text-[#668f20]">
                 ↓
               </span>
-              Candidats retenus en premier, puis meilleures notes
+              Meilleures notes en premier
             </p>
           )}
         </header>
@@ -667,7 +663,7 @@ export default function InterviewResults() {
                         }
                       : undefined
                   }
-                  style={{ order: 0 }}
+                  style={{ order: 1 }}
                   className="group relative flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
                 >
                   <TakenCheckmark />
@@ -717,7 +713,7 @@ export default function InterviewResults() {
                 key={interview.id}
                 to={`/interview-results/${encodeURIComponent(interview.id)}`}
                 state={{ interview }}
-                style={{ order: interview.decision === "taken" ? 0 : 1 }}
+                style={{ order: 0 }}
                 className="group relative flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
               >
                 {interview.decision === "taken" && <TakenCheckmark />}
@@ -779,7 +775,7 @@ export default function InterviewResults() {
                 key={`photographed-${interview.id}`}
                 to={`/interview-results/${encodeURIComponent(interview.id)}`}
                 state={{ interview }}
-                style={{ order: interview.decision === "taken" ? 0 : 1 }}
+                style={{ order: 1 }}
                 className="group relative flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
               >
                 {interview.decision === "taken" && <TakenCheckmark />}
@@ -849,13 +845,7 @@ export default function InterviewResults() {
                         }
                       : undefined
                   }
-                  style={{
-                    order:
-                      candidateIsTaken(candidate) ||
-                      incompleteTakenCandidateIds.has(candidate.id)
-                        ? 0
-                        : 1,
-                  }}
+                  style={{ order: 1 }}
                   className="group flex items-center gap-4 rounded-2xl border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#b9cf9f] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
                 >
                   <CandidateFacePhoto
