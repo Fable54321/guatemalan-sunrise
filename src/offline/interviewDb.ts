@@ -161,19 +161,17 @@ const candidateNumberValue = (value: string | null | undefined) => {
   return number || null
 }
 
-export async function cacheCandidateRoster(candidates: RosterCandidate[]) {
+export async function cacheCandidateRoster(
+  candidates: RosterCandidate[],
+  pendingCandidateNumbers: ReadonlyMap<number, string> = new Map(),
+) {
   const database = await openDatabase()
   const transaction = database.transaction(CACHE_STORE, "readwrite")
   const store = transaction.objectStore(CACHE_STORE)
-  const current = await requestResult(store.get(ROSTER_CACHE_KEY)) as CacheRecord<RosterCandidate[]> | undefined
-  const localNumbers = new Map(current?.value.map((candidate) => [
-    candidate.id,
-    candidateNumberValue(candidate.candidate_number),
-  ]) ?? [])
   const merged = candidates.map((candidate) => ({
     ...candidate,
     candidate_number: candidateNumberValue(candidate.candidate_number)
-      ?? localNumbers.get(candidate.id)
+      ?? candidateNumberValue(pendingCandidateNumbers.get(candidate.id))
       ?? null,
   }))
   store.put({
