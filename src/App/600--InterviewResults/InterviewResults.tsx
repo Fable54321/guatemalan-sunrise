@@ -68,7 +68,20 @@ const preloadPhotoUrl = (url: string) =>
     };
     image.onerror = finish;
     image.src = url;
-    if (image.complete) finish();
+    if (image.complete) {
+      if (image.naturalWidth > 0 && typeof image.decode === "function") {
+        void image.decode().catch(() => undefined).finally(finish);
+      } else {
+        finish();
+      }
+    }
+  });
+
+const waitForNextPaint = () =>
+  new Promise<void>((resolve) => {
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => resolve());
+    });
   });
 
 async function preloadPhotoUrls(urls: Iterable<string | null | undefined>) {
@@ -130,6 +143,10 @@ export default function InterviewResults() {
   const [incompleteLoading, setIncompleteLoading] = useState(true);
   const [error, setError] = useState("");
   const [incompleteError, setIncompleteError] = useState("");
+  const [printProgress, setPrintProgress] = useState<{
+    ready: number;
+    total: number;
+  } | null>(null);
   const [reload, setReload] = useState(0);
   const [candidatesWithoutInterview, setCandidatesWithoutInterview] = useState<
     RosterCandidate[]
@@ -602,30 +619,51 @@ export default function InterviewResults() {
   );
 
   const printResults = async () => {
+    if (printProgress) return;
+
     const activeSearch = search;
-    if (activeSearch) {
-      setSearch("");
-      await new Promise<void>((resolve) => {
-        window.requestAnimationFrame(() => {
-          window.requestAnimationFrame(() => resolve());
-        });
-      });
+    setPrintProgress({ ready: 0, total: 0 });
+
+    try {
+      if (activeSearch) {
+        setSearch("");
+        await waitForNextPaint();
+      }
+
+      const photos = [
+        ...document.querySelectorAll<HTMLImageElement>(
+          ".results-print-list img",
+        ),
+      ];
+      const total = photos.length;
+      let ready = 0;
+      setPrintProgress({ ready, total });
+
+      await Promise.all(
+        photos.map(async (photo) => {
+          photo.loading = "eager";
+          const source = photo.currentSrc || photo.src;
+          if (source) await preloadPhotoUrl(source);
+          ready += 1;
+          setPrintProgress({ ready, total });
+        }),
+      );
+
+      await waitForNextPaint();
+      setPrintProgress(null);
+      await waitForNextPaint();
+      window.print();
+    } finally {
+      setPrintProgress(null);
+      if (activeSearch) setSearch(activeSearch);
     }
-
-    const photos = [
-      ...document.querySelectorAll<HTMLImageElement>(".results-print-list img"),
-    ];
-    photos.forEach((photo) => {
-      photo.loading = "eager";
-    });
-    await Promise.race([
-      Promise.all(photos.map((photo) => photo.decode().catch(() => undefined))),
-      new Promise<void>((resolve) => window.setTimeout(resolve, 2000)),
-    ]);
-
-    window.print();
-    if (activeSearch) setSearch(activeSearch);
   };
+
+  const printPercentage = printProgress
+    ? printProgress.total === 0
+      ? 0
+      : Math.round((printProgress.ready / printProgress.total) * 100)
+    : 0;
 
   return (
     <main className="results-page min-h-screen bg-[#f3f6ef] px-4 py-7 text-[#24351e] sm:px-8 sm:py-10">
@@ -666,10 +704,15 @@ export default function InterviewResults() {
             <button
               type="button"
               onClick={() => void printResults()}
-              disabled={loading || Boolean(error) || visibleCards.length === 0}
+              disabled={
+                loading ||
+                Boolean(error) ||
+                visibleCards.length === 0 ||
+                printProgress !== null
+              }
               className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#b9cf9f] bg-white px-5 py-3 text-sm font-black text-[#416414] shadow-sm transition hover:border-[#668f20] hover:bg-[#f7faef] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Imprimer la liste
+              {printProgress ? "Préparation…" : "Imprimer la liste"}
             </button>
           </div>
 
@@ -1190,6 +1233,47 @@ export default function InterviewResults() {
           </section>
         )}
       </div>
+      {printProgress && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="print-progress-title"
+          className="results-print-progress fixed inset-0 z-50 grid place-items-center bg-[#24351e]/45 p-5 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-[#dbe5d4] bg-white p-6 text-center shadow-2xl">
+            <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-[#eef6df] text-2xl text-[#4f7818]">
+              🖨️
+            </div>
+            <h2
+              id="print-progress-title"
+              className="mt-4 text-xl font-black text-[#24351e]"
+            >
+              Préparation de l’impression
+            </h2>
+            <p className="mt-2 text-sm font-semibold text-[#64715f]" aria-live="polite">
+              {printProgress.total === 0
+                ? "Préparation de la liste…"
+                : `${printProgress.ready} photo${printProgress.ready === 1 ? "" : "s"} sur ${printProgress.total}`}
+            </p>
+            <div
+              role="progressbar"
+              aria-label="Chargement des photos"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={printPercentage}
+              className="mt-5 h-3 overflow-hidden rounded-full bg-[#e5efd9]"
+            >
+              <div
+                className="h-full rounded-full bg-[#668f20] transition-[width] duration-200"
+                style={{ width: `${printPercentage}%` }}
+              />
+            </div>
+            <p className="mt-2 text-sm font-black text-[#4f7818]">
+              {printPercentage}%
+            </p>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
