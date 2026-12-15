@@ -531,7 +531,7 @@ export default function InterviewResults() {
     search,
   ]);
 
-  const visibleCardOrder = useMemo(() => {
+  const visibleCards = useMemo(() => {
     const cards = [
       ...visibleInterviews.map((interview) => ({
         key: `interview-${interview.id}`,
@@ -586,7 +586,7 @@ export default function InterviewResults() {
       });
     });
 
-    return new Map(cards.map((card, index) => [card.key, index]));
+    return cards;
   }, [
     incompleteByCandidateId,
     sortBy,
@@ -596,9 +596,40 @@ export default function InterviewResults() {
     visibleTakenCandidates,
   ]);
 
+  const visibleCardOrder = useMemo(
+    () => new Map(visibleCards.map((card, index) => [card.key, index])),
+    [visibleCards],
+  );
+
+  const printResults = async () => {
+    const activeSearch = search;
+    if (activeSearch) {
+      setSearch("");
+      await new Promise<void>((resolve) => {
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => resolve());
+        });
+      });
+    }
+
+    const photos = [
+      ...document.querySelectorAll<HTMLImageElement>(".results-print-list img"),
+    ];
+    photos.forEach((photo) => {
+      photo.loading = "eager";
+    });
+    await Promise.race([
+      Promise.all(photos.map((photo) => photo.decode().catch(() => undefined))),
+      new Promise<void>((resolve) => window.setTimeout(resolve, 2000)),
+    ]);
+
+    window.print();
+    if (activeSearch) setSearch(activeSearch);
+  };
+
   return (
-    <main className="min-h-screen bg-[#f3f6ef] px-4 py-7 text-[#24351e] sm:px-8 sm:py-10">
-      <div className="mx-auto max-w-5xl">
+    <main className="results-page min-h-screen bg-[#f3f6ef] px-4 py-7 text-[#24351e] sm:px-8 sm:py-10">
+      <div className="results-screen mx-auto max-w-5xl">
         <Link to="/" className="text-sm font-black text-[#5d861b]">
           ← Accueil
         </Link>
@@ -632,6 +663,14 @@ export default function InterviewResults() {
             >
               Archives reçues
             </Link>
+            <button
+              type="button"
+              onClick={() => void printResults()}
+              disabled={loading || Boolean(error) || visibleCards.length === 0}
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#b9cf9f] bg-white px-5 py-3 text-sm font-black text-[#416414] shadow-sm transition hover:border-[#668f20] hover:bg-[#f7faef] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Imprimer la liste
+            </button>
           </div>
 
           <div className="mt-3 flex flex-wrap gap-2">
@@ -647,9 +686,9 @@ export default function InterviewResults() {
                   {takenCandidateCount === 1 ? "" : "s"}.
                 </span>
                 <span className="rounded-full bg-white px-3 py-1.5 text-sm font-bold text-[#64715f] shadow-sm ring-1 ring-[#dbe5d4]">
-                  {visibleCardOrder.size} candidat
-                  {visibleCardOrder.size === 1 ? "" : "s"} affiché
-                  {visibleCardOrder.size === 1 ? "" : "s"}.
+                  {visibleCards.length} candidat
+                  {visibleCards.length === 1 ? "" : "s"} affiché
+                  {visibleCards.length === 1 ? "" : "s"}.
                 </span>
               </>
             )}
@@ -750,7 +789,7 @@ export default function InterviewResults() {
         ) : showIncomplete ? (
           <section
             aria-label="Entrevues incomplètes"
-            className="grid gap-3 sm:grid-cols-2"
+            className="results-print-list grid gap-3 sm:grid-cols-2"
           >
             {visibleIncompleteInterviews.map((interview) => (
               <Link
@@ -816,7 +855,7 @@ export default function InterviewResults() {
         ) : (
           <section
             aria-label="Résultats des candidats"
-            className="grid gap-3 sm:grid-cols-2"
+            className="results-print-list grid gap-3 sm:grid-cols-2"
           >
             {visibleTakenCandidates.map((candidate) => {
               const partialInterview = incompleteByCandidateId.get(

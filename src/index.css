@@ -48,3 +48,41 @@ button,
 a {
   -webkit-tap-highlight-color: transparent;
 }
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: auto;
+    background: white;
+  }
+
+  .results-page {
+    min-height: auto !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+
+  .results-screen > :not(.results-print-list) {
+    display: none !important;
+  }
+
+  .results-print-list {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8pt !important;
+    color: #24351e;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .results-print-list > a {
+    break-inside: avoid;
+    box-shadow: none !important;
+    transform: none !important;
+  }
+}
