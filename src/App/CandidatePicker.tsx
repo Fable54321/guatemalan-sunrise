@@ -226,10 +226,9 @@ export default function CandidatePicker({
   }
 
   const availableCandidates = candidates.filter((candidate) => !blacklistedCandidateIds.has(candidate.id))
-  const assignedNumbers = new Set(availableCandidates.map((candidate) => candidate.candidate_number))
   const roster = availableCandidates.map((candidate) => {
     const number = pendingNumbers.get(candidate.id)
-    if (candidate.candidate_number || !number || assignedNumbers.has(number)) return candidate
+    if (candidate.candidate_number || !number) return candidate
     return { ...candidate, candidate_number: number }
   })
   const completedSectionsFor = (candidate: RosterCandidate) => new Set([

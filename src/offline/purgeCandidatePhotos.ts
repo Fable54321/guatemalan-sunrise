@@ -8,6 +8,7 @@ import { clearCandidateNotesForNumberReset } from "./candidateNoteDb"
 import { clearTabletInterviewWorkData } from "./interviewDb"
 import { clearAllNearbyInterviews } from "./nearbyInterviewDb"
 import { clearNearbyFacePhotos } from "./nearbyPhotoDb"
+import { clearPendingCandidateNumberChanges } from "./candidateNumberDb"
 
 const LOCAL_STORAGE_WORK_KEYS = [
   "candidate-photo-options",
@@ -47,6 +48,7 @@ export async function purgeAllTabletWork(pin: string) {
     ])
     clearCandidateNotesForNumberReset()
     clearPendingCandidateFacePhotoSelections()
+    clearPendingCandidateNumberChanges()
     try {
       LOCAL_STORAGE_WORK_KEYS.forEach((key) => localStorage.removeItem(key))
     } catch {

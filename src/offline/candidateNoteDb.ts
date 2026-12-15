@@ -5,6 +5,9 @@ const pendingNotesChanged = new EventTarget()
 
 type CandidateNotes = Record<string, string>
 
+export const candidateNoteKey = (candidateId: number | undefined, candidateNumber: string) =>
+  candidateId === undefined ? `number:${candidateNumber}` : `id:${candidateId}`
+
 function readNotes(key: string): CandidateNotes {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(key) || "{}")
@@ -42,16 +45,39 @@ export function migrateLegacyCandidateNotes() {
   }
 }
 
-export function queueCandidateNote(candidateNumber: string, note: string) {
-  writePendingNotes({ ...readPendingCandidateNotes(), [candidateNumber]: note })
+export function queueCandidateNote(candidateKey: string, note: string) {
+  writePendingNotes({ ...readPendingCandidateNotes(), [candidateKey]: note })
 }
 
-export function acknowledgeCandidateNote(candidateNumber: string, note: string) {
+export function acknowledgeCandidateNote(candidateKey: string, note: string) {
   const pending = readPendingCandidateNotes()
-  if (pending[candidateNumber] !== note) return false
-  delete pending[candidateNumber]
+  if (pending[candidateKey] !== note) return false
+  delete pending[candidateKey]
   writePendingNotes(pending)
   return true
+}
+
+export function moveCandidateNotes(
+  previousNumber: string,
+  candidateNumber: string,
+  candidateId?: number,
+) {
+  // Current notes are keyed by candidate ID, so changing a number does not
+  // move them. Only migrate the legacy number-keyed format when no ID exists.
+  if (candidateId !== undefined) return
+  if (!previousNumber || previousNumber === candidateNumber) return
+  const cached = readCandidateNotes()
+  if (Object.hasOwn(cached, previousNumber)) {
+    cached[candidateNumber] = cached[previousNumber]
+    delete cached[previousNumber]
+    cacheCandidateNotes(cached)
+  }
+  const pending = readPendingCandidateNotes()
+  if (Object.hasOwn(pending, previousNumber)) {
+    pending[candidateNumber] = pending[previousNumber]
+    delete pending[previousNumber]
+    writePendingNotes(pending)
+  }
 }
 
 export function subscribeToPendingCandidateNotes(listener: () => void) {

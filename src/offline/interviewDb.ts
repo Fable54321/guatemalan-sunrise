@@ -220,15 +220,65 @@ export async function updateCachedCandidateNumber(candidateId: number, candidate
   const safeCandidateNumber = candidateNumberValue(candidateNumber)
   if (!safeCandidateNumber) return
   const database = await openDatabase()
-  const transaction = database.transaction(CACHE_STORE, "readwrite")
+  const transaction = database.transaction([CACHE_STORE, DRAFT_STORE, PENDING_STORE], "readwrite")
   const store = transaction.objectStore(CACHE_STORE)
-  const record = await requestResult(store.get(ROSTER_CACHE_KEY)) as CacheRecord<RosterCandidate[]> | undefined
-  const candidate = record?.value.find((item) => item.id === candidateId)
-  if (record && candidate && candidate.candidate_number !== safeCandidateNumber) {
-    candidate.candidate_number = safeCandidateNumber
-    store.put(record)
+  const records = await requestResult(store.getAll()) as CacheRecord<unknown>[]
+  const updatedAt = new Date().toISOString()
+
+  for (const record of records) {
+    if (record.key === ROSTER_CACHE_KEY && Array.isArray(record.value)) {
+      store.put({
+        ...record,
+        value: (record.value as RosterCandidate[]).map((candidate) =>
+          candidate.id === candidateId
+            ? { ...candidate, candidate_number: safeCandidateNumber }
+            : candidate,
+        ),
+        updatedAt,
+      })
+    } else if (record.key === COMPLETED_INTERVIEWS_CACHE_KEY && Array.isArray(record.value)) {
+      store.put({
+        ...record,
+        value: (record.value as CompletedInterviewSummary[]).map((interview) =>
+          interview.candidateId === candidateId
+            ? { ...interview, candidateNumber: safeCandidateNumber }
+            : interview,
+        ),
+        updatedAt,
+      })
+    } else if (record.key.startsWith(COMPLETED_INTERVIEW_CACHE_PREFIX)) {
+      const interview = record.value as CompletedInterviewDetail
+      if (interview.candidateId === candidateId) {
+        store.put({
+          ...record,
+          value: { ...interview, candidateNumber: safeCandidateNumber },
+          updatedAt,
+        })
+      }
+    }
   }
+
+  const draftStore = transaction.objectStore(DRAFT_STORE)
+  const drafts = await requestResult(draftStore.getAll()) as InterviewDraft[]
+  drafts.forEach((draft) => {
+    if (draft.candidate.candidateId !== candidateId) return
+    draftStore.put({
+      ...draft,
+      candidate: { ...draft.candidate, candidateNumber: safeCandidateNumber },
+    })
+  })
+
+  const pendingStore = transaction.objectStore(PENDING_STORE)
+  const pending = await requestResult(pendingStore.getAll()) as PendingInterview[]
+  pending.forEach((interview) => {
+    if (interview.candidate.candidateId !== candidateId) return
+    pendingStore.put({
+      ...interview,
+      candidate: { ...interview.candidate, candidateNumber: safeCandidateNumber },
+    })
+  })
   await transactionComplete(transaction)
+  pendingInterviewsChanged.dispatchEvent(new Event("change"))
 }
 
 export async function removeCachedCandidate(candidateId: number) {

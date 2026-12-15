@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } fro
 import { Link, useSearchParams } from "react-router-dom"
 import { Capacitor } from "@capacitor/core"
 import { Camera, CameraDirection, CameraResultType, CameraSource } from "@capacitor/camera"
-import { getCandidatePhotos, type SavedCandidatePhoto } from "../../api/candidatePhotos"
+import { getCandidatePhotos, updateCandidateNumber, type SavedCandidatePhoto } from "../../api/candidatePhotos"
+import { ApiError } from "../../api/candidateInterviews"
 import { candidateFullName, type RosterCandidate } from "../../api/candidateRoster"
 import CandidatePicker from "../CandidatePicker"
-import { getPendingCandidatePhotos, queueCandidatePhotos, subscribeToPendingCandidatePhotos, type PendingCandidatePhotos } from "../../offline/candidatePhotoDb"
+import { getPendingCandidatePhotos, queueCandidatePhotos, subscribeToPendingCandidatePhotos, updatePendingCandidatePhotoNumber, type PendingCandidatePhotos } from "../../offline/candidatePhotoDb"
 import { getCachedCandidateRoster, updateCachedCandidateNumber } from "../../offline/interviewDb"
 import { rememberCandidateFacePhoto } from "../../offline/candidateFacePhotos"
 import { listPendingCandidateFacePhotoSelections, queueCandidateFacePhotoSelection } from "../../offline/candidateFacePhotoSelectionDb"
@@ -14,6 +15,8 @@ import { rememberNearbyFacePhoto } from "../../offline/nearbyPhotoDb"
 import { pumpNearbyPhotos } from "../../offline/nearbyPhotoSync"
 import { purgeAllTabletWork } from "../../offline/purgeCandidatePhotos"
 import { userFacingError } from "../../utils/userFacingError"
+import { queueCandidateNumberChange, removePendingCandidateNumberChange } from "../../offline/candidateNumberDb"
+import { moveCandidateNotes } from "../../offline/candidateNoteDb"
 
 const PHOTO_LABELS = ["Photo de face", "Photo 2", "Photo 3", "Photo 4"]
 const platform = Capacitor.getPlatform()
@@ -502,12 +505,14 @@ export default function CandidatePhotos() {
   const saveAndContinue = async () => {
     if (saving || purging || loadingGallery) return
     setMessage("")
-    if (hasSavedPhotos && draftPhotoCount === 0) {
+    const number = candidateNumber.trim()
+    const name = candidateName.trim()
+    const previousNumber = selectedCandidate?.candidate_number?.trim() ?? ""
+    const numberChanged = candidateId !== undefined && number !== previousNumber
+    if (hasSavedPhotos && draftPhotoCount === 0 && !numberChanged) {
       clearCandidate()
       return
     }
-    const number = candidateNumber.trim()
-    const name = candidateName.trim()
     if (!number) {
       const warning = "Le numéro du candidat est obligatoire avant d’enregistrer les photos."
       setCandidateNumberError(warning)
@@ -524,7 +529,7 @@ export default function CandidatePhotos() {
       return
     }
     const facePhoto = photoSlots[0]
-    if (!hasSavedPhotos && !facePhoto) {
+    if (!hasSavedPhotos && !facePhoto && !(numberChanged && draftPhotoCount === 0)) {
       setMessage("Prenez la photo de face dans le premier emplacement.")
       return
     }
@@ -532,7 +537,7 @@ export default function CandidatePhotos() {
     const upload = {
       id: crypto.randomUUID(),
       candidateId,
-      assignNumber: !selectedCandidate?.candidate_number,
+      assignNumber: numberChanged || !selectedCandidate?.candidate_number,
       candidateNumber: number,
       candidateName: name,
       photos: photoSlots.filter((photo): photo is Blob => photo !== null),
@@ -541,28 +546,67 @@ export default function CandidatePhotos() {
     setSaving(true)
     try {
       const createdAt = new Date().toISOString()
-      await archiveCandidatePhotos(upload)
-      await queueCandidatePhotos({ ...upload, createdAt, updatedAt: createdAt })
-      if (upload.assignNumber && candidateId !== undefined) {
-        await updateCachedCandidateNumber(candidateId, number)
-      }
-      const selectedFacePhoto = draftFacePhoto ?? (!hasSavedPhotos ? facePhoto : null)
-      if (candidateId !== undefined && selectedFacePhoto) {
-        const thumbnail = await rememberCandidateFacePhoto(candidateId, selectedFacePhoto).catch(() => null)
-        if (thumbnail) {
-          await rememberNearbyFacePhoto({
-            id: upload.id,
-            candidateId,
-            candidateNumber: number,
-            candidateName: name,
-            createdAt: new Date().toISOString(),
-            photo: thumbnail,
-          })
-          void pumpNearbyPhotos()
+      if (numberChanged && candidateId !== undefined) {
+        queueCandidateNumberChange({
+          candidateId,
+          candidateNumber: number,
+          previousCandidateNumber: previousNumber,
+          updatedAt: createdAt,
+        })
+        let numberWasAccepted = !online
+        if (online) {
+          try {
+            await updateCandidateNumber(candidateId, number)
+            removePendingCandidateNumberChange(candidateId, createdAt)
+            numberWasAccepted = true
+          } catch (error) {
+            if (error instanceof ApiError && [400, 404, 409].includes(error.status)) {
+              removePendingCandidateNumberChange(candidateId, createdAt)
+            }
+            if (error instanceof ApiError && error.status === 409 && upload.photos.length > 0) {
+              setCandidateNumberError(error.message)
+              setMessage(`${error.message} Les photos seront tout de même enregistrées pour le candidat sélectionné.`)
+            } else {
+              throw error
+            }
+          }
+        }
+        if (numberWasAccepted) {
+          await Promise.all([
+            updateCachedCandidateNumber(candidateId, number),
+            updatePendingCandidatePhotoNumber(candidateId, number),
+          ])
+          moveCandidateNotes(previousNumber, number, candidateId)
+          if (!online) {
+            setMessage("Le nouveau numéro est enregistré sur cette tablette et sera synchronisé automatiquement.")
+          }
+          setSelectedCandidate((current) => current?.id === candidateId
+            ? { ...current, candidate_number: number }
+            : current)
         }
       }
-    } catch {
-      setMessage("Impossible de sauvegarder les photos sur cet appareil.")
+
+      if (upload.photos.length > 0) {
+        await archiveCandidatePhotos(upload)
+        await queueCandidatePhotos({ ...upload, createdAt, updatedAt: createdAt })
+        const selectedFacePhoto = draftFacePhoto ?? (!hasSavedPhotos ? facePhoto : null)
+        if (candidateId !== undefined && selectedFacePhoto) {
+          const thumbnail = await rememberCandidateFacePhoto(candidateId, selectedFacePhoto).catch(() => null)
+          if (thumbnail) {
+            await rememberNearbyFacePhoto({
+              id: upload.id,
+              candidateId,
+              candidateNumber: number,
+              candidateName: name,
+              createdAt: new Date().toISOString(),
+              photo: thumbnail,
+            })
+            void pumpNearbyPhotos()
+          }
+        }
+      }
+    } catch (error) {
+      setMessage(userFacingError(error, "Impossible d’enregistrer les modifications du candidat."))
       return
     } finally {
       setSaving(false)
@@ -632,7 +676,6 @@ export default function CandidatePhotos() {
                   setCandidateNumber(event.target.value)
                   if (event.target.value.trim()) setCandidateNumberError("")
                 }}
-                readOnly={Boolean(selectedCandidate?.candidate_number)}
                 aria-invalid={Boolean(candidateNumberError)}
                 aria-describedby={!candidateNumber.trim() && (selectedCandidate || photoCount > 0 || candidateNumberError)
                   ? "candidate-number-warning"

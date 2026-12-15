@@ -76,7 +76,7 @@ export async function syncNativeArchive(queuedIds: Set<string>) {
         if (result.data instanceof Blob) return result.data
         return base64ToBlob(result.data)
       }))
-      await uploadCandidatePhotos({
+      const result = await uploadCandidatePhotos({
         id: payload.clientSubmissionId,
         candidateId: payload.candidateId,
         assignNumber: payload.assignNumber,
@@ -85,8 +85,8 @@ export async function syncNativeArchive(queuedIds: Set<string>) {
         candidateName: payload.candidateName,
         photos,
       })
-      if (payload.assignNumber && payload.candidateId !== undefined) {
-        await rememberSyncedCandidateNumber(payload.candidateId, payload.candidateNumber)
+      if (payload.candidateId !== undefined && result.candidate_number) {
+        await rememberSyncedCandidateNumber(payload.candidateId, result.candidate_number)
       }
       markCandidatePhotoUploadServerSynced(payload.clientSubmissionId)
       await updateNativePackageStatus(record.id, "synced")

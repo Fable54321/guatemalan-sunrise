@@ -27,6 +27,14 @@ export type SavedCandidatePhoto = {
   url: string
 }
 
+export type CandidatePhotoUploadResult = {
+  candidate_id: number | null
+  candidate_number: string | null
+  assignment_status?: "assigned" | "unassigned"
+  assignment_issue?: string | null
+  picture_ids: number[]
+}
+
 export async function getCandidatePhotos(candidateId: number) {
   if (candidateDataPurgeIsActive()) return []
   const response = await recruitmentRequest(`/candidate-interviews/roster/${candidateId}/photos`, {
@@ -45,6 +53,32 @@ export async function setCandidateFacePhoto(candidateId: number, photoId: number
   const payload = await response.json().catch(() => ({})) as { error?: string }
   if (!response.ok) {
     throw new Error(payload.error || "Impossible de modifier la photo de face.")
+  }
+}
+
+export async function updateCandidateNumber(candidateId: number, candidateNumber: string) {
+  const response = await recruitmentRequest(`/candidate-interviews/roster/${candidateId}/number`, {
+    method: "PUT",
+    signal: AbortSignal.timeout(15000),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ candidate_number: candidateNumber }),
+  })
+  const payload = await response.json().catch(() => ({})) as {
+    candidate_id?: number
+    candidate_number?: string
+    repaired_photo_count?: number
+    error?: string
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      payload.error || "Impossible de modifier le numéro du candidat.",
+      response.status,
+    )
+  }
+  return {
+    candidateId: payload.candidate_id ?? candidateId,
+    candidateNumber: payload.candidate_number ?? candidateNumber,
+    repairedPhotoCount: payload.repaired_photo_count ?? 0,
   }
 }
 
@@ -96,9 +130,13 @@ export async function getCandidateOptions() {
   })).filter((candidate) => candidate.candidateName && (!hideServerWork || candidate.candidateNumber))
 }
 
-export async function saveCandidateNote(candidateNumber: string, note: string) {
+export async function saveCandidateNote(candidateKey: string, note: string) {
+  const candidateIdMatch = /^id:(\d+)$/.exec(candidateKey)
+  const path = candidateIdMatch
+    ? `/candidate-interviews/roster/${candidateIdMatch[1]}/note`
+    : `/candidate-interviews/candidates/${encodeURIComponent(candidateKey.replace(/^number:/, ""))}/note`
   const response = await recruitmentRequest(
-    `/candidate-interviews/candidates/${encodeURIComponent(candidateNumber)}/note`,
+    path,
     {
       method: "PUT",
       signal: AbortSignal.timeout(15000),
@@ -134,4 +172,13 @@ export async function uploadCandidatePhotos(upload: CandidatePhotoUpload) {
       response.status,
     )
   }
+
+  const result = await response.json() as CandidatePhotoUploadResult
+  if (upload.candidateId !== undefined && result.candidate_id !== upload.candidateId) {
+    throw new ApiError(
+      "Les photos ont été reçues, mais le serveur ne les a pas liées au candidat. Elles resteront en attente jusqu’à ce que le serveur confirme l’association.",
+      409,
+    )
+  }
+  return result
 }

@@ -11,6 +11,10 @@ import {
   listPendingServerReadyNearbyInterviews,
   subscribeToNearbyInterviews,
 } from "./nearbyInterviewDb"
+import {
+  listPendingCandidateNumberChanges,
+  subscribeToPendingCandidateNumberChanges,
+} from "./candidateNumberDb"
 
 export async function getPendingRecruitmentSync() {
   const [localInterviews, nearbyInterviews, photos, archives, decisions] = await Promise.all([
@@ -37,6 +41,7 @@ export async function getPendingRecruitmentSync() {
     photos: photoIds.size,
     notes: Object.keys(readPendingCandidateNotes()).length,
     decisions: decisions.filter((decision) => decision.pendingServer).length,
+    candidateNumbers: listPendingCandidateNumberChanges().length,
   }
 }
 
@@ -49,6 +54,7 @@ export function subscribeToPendingRecruitmentSync(listener: () => void) {
     subscribeToCandidateDecisions(listener),
     subscribeToPendingCandidateFacePhotoSelections(listener),
     subscribeToNearbyInterviews(listener),
+    subscribeToPendingCandidateNumberChanges(listener),
   ]
   return () => subscriptions.forEach((unsubscribe) => unsubscribe())
 }

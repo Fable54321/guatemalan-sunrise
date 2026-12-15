@@ -12,19 +12,21 @@ export type RosterCandidate = {
   phone_number_2: string | null
 }
 
-// This database follows the existing French convention used by the portal:
-// `surname` stores the prénom and `name` stores the nom de famille.
-export const candidateFirstName = (candidate: Pick<RosterCandidate, "surname">) =>
-  candidate.surname.trim()
+export const candidateFirstName = (
+  candidate: Pick<RosterCandidate, "surname">
+) => candidate.surname.trim()
 
-export const candidateLastName = (candidate: Pick<RosterCandidate, "name">) =>
-  candidate.name.trim()
+export const candidateLastName = (
+  candidate: Pick<RosterCandidate, "name">
+) => candidate.name.trim()
 
-export const candidateFullName = (candidate: Pick<RosterCandidate, "name" | "surname">) =>
-  [candidateFirstName(candidate), candidateLastName(candidate)].filter(Boolean).join(" ")
+export const candidateFullName = (
+  candidate: Pick<RosterCandidate, "name" | "surname">
+) =>
+  [candidateFirstName(candidate), candidateLastName(candidate)]
+    .filter(Boolean)
+    .join(" ")
 
-// Some API/database drivers serialize boolean columns as 1 or "1". Keep the
-// roster checks consistent even when the runtime payload is not a JS boolean.
 export const candidateIsTaken = (
   candidate: Pick<RosterCandidate, "is_taken">,
 ) => {

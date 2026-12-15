@@ -4,7 +4,7 @@ import {
   getCandidateOptions,
   type CandidateOption,
 } from "../../api/candidatePhotos"
-import { cacheCandidateNotes, migrateLegacyCandidateNotes, queueCandidateNote, readCandidateNotes, readPendingCandidateNotes } from "../../offline/candidateNoteDb"
+import { cacheCandidateNotes, candidateNoteKey, migrateLegacyCandidateNotes, queueCandidateNote, readCandidateNotes, readPendingCandidateNotes } from "../../offline/candidateNoteDb"
 import { getPendingCandidatePhotos } from "../../offline/candidatePhotoDb"
 import { getLocalBlacklistedCandidateIds, subscribeToCandidateDecisions } from "../../offline/candidateDecisionDb"
 import CandidateFacePhoto from "../CandidateFacePhoto"
@@ -60,10 +60,13 @@ export default function CandidateNotesPage() {
         if (!active) return
         const pending = readPendingCandidateNotes()
         const latestNotes = readCandidateNotes()
-        const mergedNotes = Object.fromEntries(options.map(({ candidateNumber, note }) => {
-          const localNote = latestNotes[candidateNumber]
-          const changedNote = localNote !== notesAtLoad[candidateNumber] ? localNote : pendingAtLoad[candidateNumber]
-          return [candidateNumber, pending[candidateNumber] ?? changedNote ?? note]
+        const mergedNotes = Object.fromEntries(options.map(({ candidateId, candidateNumber, note }) => {
+          const key = candidateNoteKey(candidateId, candidateNumber)
+          const localNote = latestNotes[key] ?? latestNotes[candidateNumber]
+          const noteAtLoad = notesAtLoad[key] ?? notesAtLoad[candidateNumber]
+          const pendingWhenLoaded = pendingAtLoad[key] ?? pendingAtLoad[candidateNumber]
+          const changedNote = localNote !== noteAtLoad ? localNote : pendingWhenLoaded
+          return [key, pending[key] ?? pending[candidateNumber] ?? changedNote ?? note]
         }))
         setCandidates(options)
         setNotes(mergedNotes)
@@ -108,15 +111,15 @@ export default function CandidateNotesPage() {
     )
   }, [blacklistedCandidateIds, candidates, search])
 
-  const updateNote = (candidateNumber: string, note: string) => {
+  const updateNote = (candidateKey: string, note: string) => {
     setNotes((current) => {
-      const updated = { ...current, [candidateNumber]: note }
+      const updated = { ...current, [candidateKey]: note }
       cacheCandidateNotes(updated)
       return updated
     })
 
-    queueCandidateNote(candidateNumber, note)
-    setSaveStatus((current) => ({ ...current, [candidateNumber]: "pending" }))
+    queueCandidateNote(candidateKey, note)
+    setSaveStatus((current) => ({ ...current, [candidateKey]: "pending" }))
 
   }
 
@@ -155,11 +158,12 @@ export default function CandidateNotesPage() {
           <section className="space-y-5" aria-label="Liste des candidats">
             {visibleCandidates.map((candidate) => {
               const localKey = candidate.candidateId !== undefined ? `id:${candidate.candidateId}` : `number:${candidate.candidateNumber}`
+              const noteKey = candidateNoteKey(candidate.candidateId, candidate.candidateNumber)
               const facePhotoUrl = candidate.firstPhotoUrl || candidate.photoUrls?.[0] || localPhotos[localKey]
               const extraPhotoUrls = candidate.photoUrls?.slice(1) ?? []
-              const status = saveStatus[candidate.candidateNumber]
+              const status = saveStatus[noteKey]
               return (
-                <article key={candidate.candidateNumber} className="grid gap-5 rounded-[1.5rem] border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.10)] sm:grid-cols-[13rem_1fr] sm:p-5">
+                <article key={noteKey} className="grid gap-5 rounded-[1.5rem] border border-[#dbe5d4] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.10)] sm:grid-cols-[13rem_1fr] sm:p-5">
                   <div>
                     <CandidateFacePhoto
                       candidateId={candidate.candidateId}
@@ -195,9 +199,9 @@ export default function CandidateNotesPage() {
                       </span>
                     </span>
                     <textarea
-                      value={notes[candidate.candidateNumber] || ""}
+                      value={notes[noteKey] || ""}
                       maxLength={10000}
-                      onChange={(event) => updateNote(candidate.candidateNumber, event.target.value)}
+                      onChange={(event) => updateNote(noteKey, event.target.value)}
                       placeholder={`Écrire une note sur ${candidate.candidateName}…`}
                       className="min-h-44 flex-1 resize-y rounded-2xl border border-[#cfddc5] bg-[#fbfcfa] p-4 text-base font-semibold leading-relaxed outline-none transition focus:border-[#668f20] focus:ring-4 focus:ring-[#668f20]/15"
                     />

@@ -8,6 +8,7 @@ import { syncPendingCandidateNotes } from "./syncCandidateNotes"
 import { getPendingRecruitmentSync } from "./pendingRecruitmentSync"
 import { syncPendingCandidateDecisions } from "./candidateDecisions"
 import { syncPendingCandidateFacePhotoSelections } from "./syncCandidateFacePhotos"
+import { syncPendingCandidateNumbers } from "./syncCandidateNumbers"
 
 let activeSync: Promise<number> | undefined
 const LAST_SUCCESSFUL_SYNC_KEY = "vegibec:last-successful-server-sync"
@@ -38,6 +39,7 @@ export function subscribeToSuccessfulRecruitmentSync(listener: (syncedAt: string
 }
 
 async function runSync() {
+  await syncPendingCandidateNumbers()
   await syncPendingInterviews()
 
   if (isNativeArchiveAvailable()) {

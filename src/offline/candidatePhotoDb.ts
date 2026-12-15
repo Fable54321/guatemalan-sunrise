@@ -98,6 +98,30 @@ export async function removePendingCandidatePhotos(id: string) {
   photoQueueChanged.dispatchEvent(new Event("change"))
 }
 
+export async function updatePendingCandidatePhotoNumber(
+  candidateId: number,
+  candidateNumber: string,
+) {
+  const database = await openDatabase()
+  const transaction = database.transaction(STORE_NAME, "readwrite")
+  const store = transaction.objectStore(STORE_NAME)
+  const uploads = await requestResult(store.getAll()) as PendingCandidatePhotos[]
+  const updatedAt = new Date().toISOString()
+  for (const upload of uploads) {
+    if (upload.candidateId !== candidateId) continue
+    store.put({
+      ...upload,
+      candidateNumber,
+      assignNumber: true,
+      updatedAt,
+      lastError: undefined,
+    })
+  }
+  await transactionComplete(transaction)
+  database.close()
+  photoQueueChanged.dispatchEvent(new Event("change"))
+}
+
 export async function clearPendingCandidatePhotos() {
   const database = await openDatabase()
   const transaction = database.transaction(STORE_NAME, "readwrite")

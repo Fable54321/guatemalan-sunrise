@@ -27,9 +27,9 @@ export function syncCandidatePhotos() {
       }
       try {
         await updateNativePackageStatus(upload.id, "syncing")
-        await uploadCandidatePhotos(upload)
-        if (upload.assignNumber && upload.candidateId !== undefined) {
-          await rememberSyncedCandidateNumber(upload.candidateId, upload.candidateNumber)
+        const result = await uploadCandidatePhotos(upload)
+        if (upload.candidateId !== undefined && result.candidate_number) {
+          await rememberSyncedCandidateNumber(upload.candidateId, result.candidate_number)
         }
         markCandidatePhotoUploadServerSynced(upload.id)
         await updateNativePackageStatus(upload.id, "synced")
@@ -44,9 +44,6 @@ export function syncCandidatePhotos() {
             .then((photos) => photos.some((photo) => photo.client_submission_id === upload.id))
             .catch(() => false)
           if (alreadySaved) {
-            if (upload.assignNumber) {
-              await rememberSyncedCandidateNumber(upload.candidateId, upload.candidateNumber)
-            }
             markCandidatePhotoUploadServerSynced(upload.id)
             await updateNativePackageStatus(upload.id, "synced")
             await removePendingCandidatePhotos(upload.id)

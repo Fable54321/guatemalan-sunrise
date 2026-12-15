@@ -4,21 +4,21 @@ import { acknowledgeCandidateNote, migrateLegacyCandidateNotes, readPendingCandi
 
 const activeNotes = new Map<string, Promise<void>>()
 
-async function syncNote(candidateNumber: string) {
+async function syncNote(candidateKey: string) {
   while (navigator.onLine) {
     const pending = readPendingCandidateNotes()
-    if (!Object.hasOwn(pending, candidateNumber)) return
-    const note = pending[candidateNumber]
-    await saveCandidateNote(candidateNumber, note)
-    if (acknowledgeCandidateNote(candidateNumber, note)) return
+    if (!Object.hasOwn(pending, candidateKey)) return
+    const note = pending[candidateKey]
+    await saveCandidateNote(candidateKey, note)
+    if (acknowledgeCandidateNote(candidateKey, note)) return
   }
 }
 
-export function syncCandidateNote(candidateNumber: string) {
-  const active = activeNotes.get(candidateNumber)
+export function syncCandidateNote(candidateKey: string) {
+  const active = activeNotes.get(candidateKey)
   if (active) return active
-  const sync = syncNote(candidateNumber).finally(() => activeNotes.delete(candidateNumber))
-  activeNotes.set(candidateNumber, sync)
+  const sync = syncNote(candidateKey).finally(() => activeNotes.delete(candidateKey))
+  activeNotes.set(candidateKey, sync)
   return sync
 }
 

@@ -38,6 +38,11 @@ type ScoredInterviewSummary = CompletedInterviewSummary & {
 
 type ResultsSort = "grade" | "date";
 
+const MINIMUM_VISIBLE_SCORE = 60;
+
+const hasVisibleScore = (score: number | null | undefined) =>
+  score == null || score >= MINIMUM_VISIBLE_SCORE;
+
 const interviewTimestamp = (completedAt?: string) => {
   const timestamp = Date.parse(completedAt ?? "");
   return Number.isNaN(timestamp) ? -1 : timestamp;
@@ -347,13 +352,16 @@ export default function InterviewResults() {
 
   const visibleInterviews = useMemo(() => {
     const query = normalize(search).trim();
+    const interviewsMeetingScoreThreshold = interviews.filter(
+      (interview) => hasVisibleScore(interview.overallScore),
+    );
     const matchingInterviews = query
-      ? interviews.filter(
+      ? interviewsMeetingScoreThreshold.filter(
           (interview) =>
             normalize(interview.candidateName).includes(query) ||
             normalize(interview.candidateNumber).includes(query),
         )
-      : interviews;
+      : interviewsMeetingScoreThreshold;
 
     return [...matchingInterviews].sort((left, right) => {
       if (sortBy === "date") {
@@ -424,6 +432,7 @@ export default function InterviewResults() {
     () =>
       incompleteInterviews.filter(
         (interview) =>
+          hasVisibleScore(interview.overallScore) &&
           !interview.photoUrl &&
           (interview.candidateId === undefined ||
             !rosterCandidatesWithoutInterviewIds.has(interview.candidateId)),
@@ -435,6 +444,7 @@ export default function InterviewResults() {
     () =>
       incompleteInterviews.filter(
         (interview) =>
+          hasVisibleScore(interview.overallScore) &&
           Boolean(interview.photoUrl) &&
           (interview.candidateId === undefined ||
             !rosterCandidatesWithoutInterviewIds.has(interview.candidateId)),
@@ -470,40 +480,56 @@ export default function InterviewResults() {
   const visibleTakenCandidates = useMemo(() => {
     const query = normalize(search).trim();
 
-    const matchingCandidates = candidatesWithoutInterview.filter(
-      (candidate) =>
+    const matchingCandidates = candidatesWithoutInterview.filter((candidate) => {
+      const partialInterview = incompleteByCandidateId.get(candidate.id);
+      return (
+        hasVisibleScore(partialInterview?.overallScore) &&
         (candidateIsTaken(candidate) ||
           incompleteTakenCandidateIds.has(candidate.id)) &&
         (!query ||
           normalize(candidateFullName(candidate)).includes(query) ||
-          normalize(candidate.candidate_number ?? "").includes(query)),
-    );
+          normalize(candidate.candidate_number ?? "").includes(query))
+      );
+    });
 
     return [...matchingCandidates].sort((left, right) =>
       candidateFullName(left).localeCompare(candidateFullName(right), "fr", {
         sensitivity: "base",
       }),
     );
-  }, [candidatesWithoutInterview, incompleteTakenCandidateIds, search]);
+  }, [
+    candidatesWithoutInterview,
+    incompleteByCandidateId,
+    incompleteTakenCandidateIds,
+    search,
+  ]);
 
   const visiblePhotoOnlyCandidates = useMemo(() => {
     const query = normalize(search).trim();
 
-    const matchingCandidates = candidatesWithoutInterview.filter(
-      (candidate) =>
+    const matchingCandidates = candidatesWithoutInterview.filter((candidate) => {
+      const partialInterview = incompleteByCandidateId.get(candidate.id);
+      return (
+        hasVisibleScore(partialInterview?.overallScore) &&
         !candidateIsTaken(candidate) &&
         !incompleteTakenCandidateIds.has(candidate.id) &&
         (!query ||
           normalize(candidateFullName(candidate)).includes(query) ||
-          normalize(candidate.candidate_number ?? "").includes(query)),
-    );
+          normalize(candidate.candidate_number ?? "").includes(query))
+      );
+    });
 
     return [...matchingCandidates].sort((left, right) =>
       candidateFullName(left).localeCompare(candidateFullName(right), "fr", {
         sensitivity: "base",
       }),
     );
-  }, [candidatesWithoutInterview, incompleteTakenCandidateIds, search]);
+  }, [
+    candidatesWithoutInterview,
+    incompleteByCandidateId,
+    incompleteTakenCandidateIds,
+    search,
+  ]);
 
   const visibleCardOrder = useMemo(() => {
     const cards = [
