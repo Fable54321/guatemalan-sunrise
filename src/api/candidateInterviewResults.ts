@@ -21,6 +21,8 @@ export type CompletedInterviewSummary = {
   candidateId?: number
   candidateNumber: string
   candidateName: string
+  phoneNumber1?: string
+  phoneNumber2?: string
   photoUrl?: string
   completedAt?: string
   decision: CandidateDecision | null
@@ -202,6 +204,18 @@ function summaryFrom(value: unknown): CompletedInterviewSummary | null {
       interview.candidate_name,
       candidate.full_name,
     ) || "Candidat",
+    phoneNumber1: firstString(
+      interview.phone_number_1,
+      interview.phoneNumber1,
+      candidate.phone_number_1,
+      candidate.phoneNumber1,
+    ) || undefined,
+    phoneNumber2: firstString(
+      interview.phone_number_2,
+      interview.phoneNumber2,
+      candidate.phone_number_2,
+      candidate.phoneNumber2,
+    ) || undefined,
     photoUrl: firstString(
       interview.first_photo_url,
       interview.photo_url,

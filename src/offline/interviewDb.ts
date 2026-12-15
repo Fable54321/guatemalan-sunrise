@@ -202,6 +202,8 @@ export async function cacheCompletedInterview(interview: CompletedInterviewDetai
     candidateId: interview.candidateId,
     candidateNumber: interview.candidateNumber,
     candidateName: interview.candidateName,
+    phoneNumber1: interview.phoneNumber1,
+    phoneNumber2: interview.phoneNumber2,
     photoUrl: interview.photoUrl,
     completedAt: interview.completedAt,
     decision: interview.decision,

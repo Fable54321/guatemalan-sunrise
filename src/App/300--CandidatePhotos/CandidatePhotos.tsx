@@ -540,20 +540,6 @@ export default function CandidatePhotos() {
     }
     setSaving(true)
     try {
-      const roster = await getCachedCandidateRoster().catch(() => null)
-      const assignedTo = roster?.find((candidate) => candidate.candidate_number === number)
-      const otherAssignment = assignedTo && (candidateId !== undefined
-        ? assignedTo.id !== candidateId
-        : candidateFullName(assignedTo).toLocaleLowerCase() !== name.toLocaleLowerCase())
-      const otherPendingAssignment = candidateId !== undefined && pendingUploads.some((pending) =>
-        pending.assignNumber && pending.candidateNumber === number
-          && pending.candidateId !== undefined && pending.candidateId !== candidateId,
-      )
-      if (otherAssignment || otherPendingAssignment) {
-        setMessage("Ce numéro est déjà utilisé pour un autre candidat.")
-        return
-      }
-
       const createdAt = new Date().toISOString()
       await archiveCandidatePhotos(upload)
       await queueCandidatePhotos({ ...upload, createdAt, updatedAt: createdAt })

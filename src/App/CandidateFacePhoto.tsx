@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react"
-import { getCachedCandidateFacePhoto } from "../offline/interviewDb"
 import { subscribeToCandidateFacePhotos } from "../offline/candidateFacePhotos"
+import {
+  cachedCandidateFacePhotoUrl,
+  loadCachedCandidateFacePhoto,
+} from "../offline/candidateFacePhotoCache"
 
 export default function CandidateFacePhoto({
   candidateId,
@@ -15,7 +18,11 @@ export default function CandidateFacePhoto({
   label?: string
   className: string
 }) {
-  const [localPhoto, setLocalPhoto] = useState<{ candidateId: number; url: string }>()
+  const [localPhoto, setLocalPhoto] = useState<{ candidateId: number; url: string } | undefined>(() => {
+    if (candidateId === undefined) return undefined
+    const url = cachedCandidateFacePhotoUrl(candidateId)
+    return url ? { candidateId, url } : undefined
+  })
   const [failed, setFailed] = useState<string[]>([])
   const [revision, setRevision] = useState(0)
   const localUrl = localPhoto?.candidateId === candidateId ? localPhoto?.url : undefined
@@ -25,15 +32,12 @@ export default function CandidateFacePhoto({
   useEffect(() => {
     if (candidateId === undefined) return
     let active = true
-    let url: string | undefined
-    void getCachedCandidateFacePhoto(candidateId).then((photo) => {
-      if (!active || !photo) return
-      url = URL.createObjectURL(photo)
-      setLocalPhoto({ candidateId, url })
-    }).catch(() => undefined)
+    void loadCachedCandidateFacePhoto(candidateId, revision > 0).then((url) => {
+      if (!active) return
+      setLocalPhoto(url ? { candidateId, url } : undefined)
+    })
     return () => {
       active = false
-      if (url) URL.revokeObjectURL(url)
     }
   }, [candidateId, revision])
 

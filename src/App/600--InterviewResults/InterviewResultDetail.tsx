@@ -12,6 +12,7 @@ import CandidateFacePhoto from "../CandidateFacePhoto";
 import { saveCandidateDecisionOffline } from "../../offline/candidateDecisions";
 import { subscribeToCandidateDecisions } from "../../offline/candidateDecisionDb";
 import { userFacingError } from "../../utils/userFacingError";
+import { formatGuatemalaPhone } from "../../utils/phoneNumbers";
 
 function displayValue(value: unknown): string {
   if (value === true) return "Oui";
@@ -59,6 +60,8 @@ export default function InterviewResultDetail() {
             result.candidateName === "Candidat"
               ? (summary?.candidateName ?? result.candidateName)
               : result.candidateName,
+          phoneNumber1: result.phoneNumber1 || summary?.phoneNumber1,
+          phoneNumber2: result.phoneNumber2 || summary?.phoneNumber2,
           photoUrl: result.photoUrl || summary?.photoUrl,
         });
         setDecision(result.decision);
@@ -94,6 +97,11 @@ export default function InterviewResultDetail() {
 
   const header = interview ?? summary;
   const isComplete = (header?.sectionCodes.length ?? 0) >= 3;
+  const phoneNumbers = [header?.phoneNumber1, header?.phoneNumber2]
+    .map(formatGuatemalaPhone)
+    .filter((phoneNumber, index, values) =>
+      Boolean(phoneNumber) && values.indexOf(phoneNumber) === index,
+    );
 
   const persistDecision = async () => {
     if (!interview?.candidateId || !decision || savingDecision) return;
@@ -192,6 +200,27 @@ export default function InterviewResultDetail() {
                   ? `Nº ${header.candidateNumber}`
                   : "Numéro non disponible"}
               </p>
+              {phoneNumbers.length > 0 ? (
+                <div className="mt-2 space-y-1 text-sm font-bold text-[#53634e]">
+                  {phoneNumbers.map((phoneNumber, index) => (
+                    <p key={phoneNumber}>
+                      <span className="text-[#64715f]">
+                        Téléphone{phoneNumbers.length > 1 ? ` ${index + 1}` : ""} :{" "}
+                      </span>
+                      <a
+                        href={`tel:${phoneNumber.replace(/\s/g, "")}`}
+                        className="text-[#4f7818] underline decoration-[#b9cf9f] underline-offset-2"
+                      >
+                        {phoneNumber}
+                      </a>
+                    </p>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-2 text-sm font-bold text-[#64715f]">
+                  Pas de numéro disponible
+                </p>
+              )}
               {header.completedAt && (
                 <p className="mt-1 text-sm font-semibold text-[#7b8677]">
                   {new Date(header.completedAt).toLocaleString("fr-CA")}

@@ -16,6 +16,7 @@ import {
   type RosterCandidate,
 } from "../../api/candidateRoster";
 import CandidateFacePhoto from "../CandidateFacePhoto";
+import { preloadCandidateFacePhotos } from "../../offline/candidateFacePhotoCache";
 import { subscribeToNearbyInterviews } from "../../offline/nearbyInterviewDb";
 import { subscribeToCandidateDecisions } from "../../offline/candidateDecisionDb";
 import { userFacingError } from "../../utils/userFacingError";
@@ -41,6 +42,45 @@ const interviewTimestamp = (completedAt?: string) => {
   const timestamp = Date.parse(completedAt ?? "");
   return Number.isNaN(timestamp) ? -1 : timestamp;
 };
+
+const preloadPhotoUrl = (url: string) =>
+  new Promise<void>((resolve) => {
+    const image = new Image();
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      resolve();
+    };
+    const timeout = window.setTimeout(finish, 8000);
+    image.onload = () => {
+      if (typeof image.decode === "function") {
+        void image.decode().catch(() => undefined).finally(finish);
+      } else {
+        finish();
+      }
+    };
+    image.onerror = finish;
+    image.src = url;
+    if (image.complete) finish();
+  });
+
+async function preloadPhotoUrls(urls: Iterable<string | null | undefined>) {
+  if (!navigator.onLine) return;
+  const queue = [...new Set([...urls].filter((url): url is string => Boolean(url)))];
+  let nextIndex = 0;
+  const workers = Array.from({ length: Math.min(6, queue.length) }, async () => {
+    while (nextIndex < queue.length) {
+      const url = queue[nextIndex++];
+      await preloadPhotoUrl(url);
+    }
+  });
+  await Promise.race([
+    Promise.all(workers),
+    new Promise<void>((resolve) => window.setTimeout(resolve, 10000)),
+  ]);
+}
 
 const sectionLabels: Record<string, string> = {
   pascal: "Pascal",
@@ -107,25 +147,19 @@ export default function InterviewResults() {
     const incompleteInterviewsRequest = getIncompleteInterviews();
 
     void incompleteInterviewsRequest
-      .then((results) => {
+      .then(async (results) => {
         if (!active) return;
-        setIncompleteInterviews(results);
+        const scoredResults = await Promise.all(
+          results.map(async (interview) => ({
+            ...interview,
+            overallScore: await getCompletedInterview(interview.id)
+              .then((detail) => overallInterviewScore(detail.answers) ?? null)
+              .catch(() => null),
+          })),
+        );
+        if (!active) return;
+        setIncompleteInterviews(scoredResults);
         setIncompleteError("");
-
-        for (const interview of results) {
-          void getCompletedInterview(interview.id)
-            .then((detail) => overallInterviewScore(detail.answers) ?? null)
-            .catch(() => null)
-            .then((overallScore) => {
-              if (!active) return;
-
-              setIncompleteInterviews((current) =>
-                current.map((item) =>
-                  item.id === interview.id ? { ...item, overallScore } : item,
-                ),
-              );
-            });
-        }
       })
       .catch((cause) => {
         if (!active) return;
@@ -177,6 +211,12 @@ export default function InterviewResults() {
                 ? candidateFullName(candidate)
                 : interview.candidateName,
 
+            phoneNumber1:
+              candidate?.phone_number_1 || interview.phoneNumber1,
+
+            phoneNumber2:
+              candidate?.phone_number_2 || interview.phoneNumber2,
+
             photoUrl:
               interview.photoUrl || candidate?.first_photo_url || undefined,
 
@@ -189,11 +229,20 @@ export default function InterviewResults() {
           };
         });
 
-        setInterviews(summaries);
+        const scoredSummaries = await Promise.all(
+          summaries.map(async (interview) => ({
+            ...interview,
+            overallScore: await getCompletedInterview(interview.id)
+              .then((detail) => overallInterviewScore(detail.answers) ?? null)
+              .catch(() => null),
+          })),
+        );
+
+        if (!active) return;
 
         // Identify candidates who already have completed interviews.
         const interviewedCandidateIds = new Set(
-          summaries
+          scoredSummaries
             .map((interview) => interview.candidateId)
             .filter((id) => id !== undefined),
         );
@@ -213,22 +262,6 @@ export default function InterviewResults() {
               : [[interview.candidateId, interview] as const],
           ),
         );
-
-        // Keep the existing interview scoring logic.
-        for (const interview of summaries) {
-          void getCompletedInterview(interview.id)
-            .then((detail) => overallInterviewScore(detail.answers) ?? null)
-            .catch(() => null)
-            .then((overallScore) => {
-              if (!active) return;
-
-              setInterviews((current) =>
-                current.map((item) =>
-                  item.id === interview.id ? { ...item, overallScore } : item,
-                ),
-              );
-            });
-        }
 
         // Keep taken candidates visible even without a completed interview.
         const candidatesWithoutInterview = (roster ?? []).filter(
@@ -270,11 +303,27 @@ export default function InterviewResults() {
 
         if (!active) return;
 
-        setCandidatesWithoutInterview(
-          candidatesWithPhotos.filter(
-            (candidate): candidate is RosterCandidate => candidate !== null,
-          ),
+        const visibleCandidates = candidatesWithPhotos.filter(
+          (candidate): candidate is RosterCandidate => candidate !== null,
         );
+        const candidateIds = [
+          ...scoredSummaries.map((interview) => interview.candidateId),
+          ...incompleteResults.map((interview) => interview.candidateId),
+          ...visibleCandidates.map((candidate) => candidate.id),
+        ].filter((candidateId): candidateId is number => candidateId !== undefined);
+
+        await Promise.all([
+          preloadCandidateFacePhotos(candidateIds),
+          preloadPhotoUrls([
+            ...scoredSummaries.map((interview) => interview.photoUrl),
+            ...incompleteResults.map((interview) => interview.photoUrl),
+            ...visibleCandidates.map((candidate) => candidate.first_photo_url),
+          ]),
+        ]);
+
+        if (!active) return;
+        setInterviews(scoredSummaries);
+        setCandidatesWithoutInterview(visibleCandidates);
       })
       .catch((cause) => {
         if (!active) return;
@@ -767,6 +816,12 @@ export default function InterviewResults() {
                           interview: {
                             ...partialInterview,
                             candidateName,
+                            phoneNumber1:
+                              candidate.phone_number_1 ||
+                              partialInterview.phoneNumber1,
+                            phoneNumber2:
+                              candidate.phone_number_2 ||
+                              partialInterview.phoneNumber2,
                             photoUrl,
                           },
                         }
@@ -988,6 +1043,12 @@ export default function InterviewResults() {
                           interview: {
                             ...partialInterview,
                             candidateName,
+                            phoneNumber1:
+                              candidate.phone_number_1 ||
+                              partialInterview.phoneNumber1,
+                            phoneNumber2:
+                              candidate.phone_number_2 ||
+                              partialInterview.phoneNumber2,
                             photoUrl,
                           },
                         }

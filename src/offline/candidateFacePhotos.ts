@@ -1,9 +1,11 @@
 import { cacheCandidateFacePhoto, clearCachedCandidatePhotos } from "./interviewDb"
+import { invalidateCandidateFacePhotoCache } from "./candidateFacePhotoCache"
 
 const candidateFacePhotosChanged = new EventTarget()
 
 export async function storeCandidateFacePhoto(candidateId: number, photo: Blob) {
   await cacheCandidateFacePhoto(candidateId, photo)
+  invalidateCandidateFacePhotoCache(candidateId)
   candidateFacePhotosChanged.dispatchEvent(new Event("change"))
 }
 
@@ -32,5 +34,6 @@ export async function rememberCandidateFacePhoto(candidateId: number, photo: Blo
 
 export async function clearCandidateFacePhotos() {
   await clearCachedCandidatePhotos()
+  invalidateCandidateFacePhotoCache()
   candidateFacePhotosChanged.dispatchEvent(new Event("change"))
 }
