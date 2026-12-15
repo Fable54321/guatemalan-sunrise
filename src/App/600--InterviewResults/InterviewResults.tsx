@@ -571,6 +571,11 @@ export default function InterviewResults() {
                   {takenCandidateCount === 1 ? "" : "s"} retenu
                   {takenCandidateCount === 1 ? "" : "s"}.
                 </span>
+                <span className="rounded-full bg-white px-3 py-1.5 text-sm font-bold text-[#64715f] shadow-sm ring-1 ring-[#dbe5d4]">
+                  {visibleCardOrder.size} candidat
+                  {visibleCardOrder.size === 1 ? "" : "s"} affiché
+                  {visibleCardOrder.size === 1 ? "" : "s"}.
+                </span>
               </>
             )}
           </div>
