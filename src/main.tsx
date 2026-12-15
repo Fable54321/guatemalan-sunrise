@@ -52,6 +52,10 @@ const router = createBrowserRouter(
           element: <InterviewResults />
         },
         {
+          path: "resultats/:interviewId",
+          element: <InterviewResultDetail />
+        },
+        {
           path: "interview-results/:interviewId",
           element: <InterviewResultDetail />
         },

@@ -729,7 +729,7 @@ export default function InterviewResults() {
             {visibleIncompleteInterviews.map((interview) => (
               <Link
                 key={interview.id}
-                to={`/interview-results/${encodeURIComponent(interview.id)}`}
+                to={`/resultats/${encodeURIComponent(interview.id)}`}
                 state={{ interview }}
                 className="group flex items-center gap-4 rounded-2xl border border-[#ead7a7] bg-white p-4 shadow-[0_10px_30px_rgba(43,70,28,0.08)] transition hover:-translate-y-0.5 hover:border-[#d7b85e] hover:shadow-[0_14px_34px_rgba(43,70,28,0.13)]"
               >
@@ -807,7 +807,7 @@ export default function InterviewResults() {
                   key={`taken-${candidate.id}`}
                   to={
                     partialInterview
-                      ? `/interview-results/${encodeURIComponent(partialInterview.id)}`
+                      ? `/resultats/${encodeURIComponent(partialInterview.id)}`
                       : `/candidate-photos?candidateId=${candidate.id}`
                   }
                   state={
@@ -892,7 +892,7 @@ export default function InterviewResults() {
             {visibleInterviews.map((interview) => (
               <Link
                 key={interview.id}
-                to={`/interview-results/${encodeURIComponent(interview.id)}`}
+                to={`/resultats/${encodeURIComponent(interview.id)}`}
                 state={{ interview }}
                 style={{
                   order:
@@ -957,7 +957,7 @@ export default function InterviewResults() {
             {visiblePhotographedIncompleteInterviews.map((interview) => (
               <Link
                 key={`photographed-${interview.id}`}
-                to={`/interview-results/${encodeURIComponent(interview.id)}`}
+                to={`/resultats/${encodeURIComponent(interview.id)}`}
                 state={{ interview }}
                 style={{
                   order:
@@ -1034,7 +1034,7 @@ export default function InterviewResults() {
                   key={`photo-only-${candidate.id}`}
                   to={
                     partialInterview
-                      ? `/interview-results/${encodeURIComponent(partialInterview.id)}`
+                      ? `/resultats/${encodeURIComponent(partialInterview.id)}`
                       : `/candidate-photos?candidateId=${candidate.id}`
                   }
                   state={
